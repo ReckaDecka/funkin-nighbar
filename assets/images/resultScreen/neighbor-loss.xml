@@ -1,0 +1,12 @@
+<TextureAtlas imagePath="neighbor-loss.png">
+<SubTexture name="loss0000" x="0" y="0" width="708" height="101" frameX="-34" frameY="-554" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0001" x="0" y="0" width="708" height="101" frameX="-34" frameY="-554" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0002" x="710" y="0" width="620" height="158" frameX="-77" frameY="-497" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0003" x="710" y="0" width="620" height="158" frameX="-77" frameY="-497" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0004" x="1332" y="0" width="444" height="245" frameX="-166" frameY="-410" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0005" x="1332" y="0" width="444" height="245" frameX="-166" frameY="-410" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0006" x="1332" y="0" width="444" height="245" frameX="-166" frameY="-410" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0007" x="1332" y="0" width="444" height="245" frameX="-166" frameY="-410" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0008" x="1332" y="0" width="444" height="245" frameX="-166" frameY="-410" frameWidth="800" frameHeight="660"/>
+<SubTexture name="loss0009" x="1332" y="0" width="444" height="245" frameX="-166" frameY="-410" frameWidth="800" frameHeight="660"/>
+</TextureAtlas>
