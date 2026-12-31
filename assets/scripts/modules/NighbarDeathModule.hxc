@@ -1,0 +1,340 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.play.GameOverSubState;
+import funkin.data.character.CharacterDataParser;
+import funkin.audio.FunkinSound;
+import funkin.util.PlatformUtil;
+import funkin.util.TouchUtil;
+import flixel.FlxG;
+import flixel.FlxSprite;
+import flixel.text.FlxText;
+import flixel.text.FlxTextBorderStyle;
+import flixel.util.FlxColor;
+
+// Death screens: BF or Pico gets chased (and caught when you retry); the neighbor tumbles.
+class NighbarDeathModule extends Module {
+    var chaseSpeed:Float = 1.5;   // seconds to cross the screen, lower = faster
+    var spinSpeed:Float = 45;     // neighbor's flat spin, degrees per second
+    var flipSpeed:Float = 1.4;    // how fast he turns over
+
+    var mobile:Bool = false;
+    var lastOver = null;
+    var hidden = null;
+    var watcher = null;
+    var deathX:Float = 0;
+    var floorY:Float = 0;
+    var giant = null;
+    var chaser = null;
+    var baseScale:Float = 1;
+    var runner = null;
+    var words = null;
+    var clock:Float = 0;
+    var catching:Bool = false;
+    var done:Bool = false;
+    var timer:Float = 0;
+    var lungeFrom:Float = 0;
+    var bfAt:Float = 0;
+    var nbAt:Float = 0;
+
+    public function new() {
+        super('NighbarDeathModule', 2500);
+        var host = Std.string(PlatformUtil.detectHostPlatform());
+        mobile = host == 'ANDROID' || host == 'IOS';
+    }
+
+    function isOurs(game) {
+        return game != null && game.currentSong != null && game.currentSong.id == 'nighbar-get-out';
+    }
+
+    override function onGameOver(event) {
+        super.onGameOver(event);
+        var game = PlayState.instance;
+        if (!isOurs(game)) return;
+
+        // The catch sound is the death sound for both of them.
+        GameOverSubState.blueBallSuffix = '-neighbor';
+        if (game.currentVariation == 'neighbor') GameOverSubState.musicSuffix = '-neighbor';
+        else if (game.currentVariation == 'picoremix') GameOverSubState.musicSuffix = '-pico';
+        else GameOverSubState.musicSuffix = '';
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        var over = GameOverSubState.instance;
+
+        // Bring the real character back once the death screen has closed.
+        if (over == null && hidden != null) {
+            hidden.alpha = 1;
+            hidden = null;
+            if (isOurs(game)) {
+                game.camHUD.visible = true;
+                if (watcher != null) watcher.visible = true;
+            }
+            watcher = null;
+        }
+        if (!isOurs(game)) {
+            lastOver = null;
+            return;
+        }
+
+        if (over != lastOver) {
+            lastOver = over;
+            if (over != null) setupOver(game, over);
+        }
+
+        if (over == null) {
+            // Playing as him: the stage mirrors whoever is on the player side,
+            // which swaps his left and right poses, so turn him back.
+            if (game.currentVariation == 'neighbor' && game.currentStage != null) {
+                var me = game.currentStage.getBoyfriend();
+                if (me != null && me.flipX) me.flipX = false;
+            }
+            return;
+        }
+
+        clock += event.elapsed;
+        if (giant != null) tumble();
+        if (runner != null) {
+            try {
+                chaseScene(game, over, event.elapsed);
+            } catch (e:Dynamic) {
+                // Never leave the player stuck: hand retrying back to the game.
+                runner = null;
+                over.mustNotExit = false;
+            }
+        }
+    }
+
+    function setupOver(game, over) {
+        giant = null;
+        chaser = null;
+        runner = null;
+        words = null;
+        clock = 0;
+        catching = false;
+        done = false;
+        hidden = over.boyfriend;
+        FlxG.camera.angle = 0;
+        if (hidden == null) return;
+        hidden.alpha = 0;
+
+        // Play it out on the spot: keep the stage on screen, without the black backdrop or HUD.
+        deathX = hidden.x + hidden.width / 2;
+        floorY = hidden.y + hidden.height;
+        game.persistentDraw = true;
+        game.camHUD.visible = false;
+        for (thing in over.members) {
+            if (thing != null && thing.width >= FlxG.width * 2) thing.visible = false;
+        }
+
+        if (game.currentVariation == 'neighbor') {
+            giant = new FlxSprite(0, 0);
+            giant.loadGraphic(Paths.image('nighbar_giant'));
+            over.add(giant);
+            return;
+        }
+
+        chaser = CharacterDataParser.fetchCharacter(game.currentVariation == 'picoremix' ? 'pico-nighbar' : 'bf');
+        if (chaser == null) return;
+        over.add(chaser);
+        baseScale = chaser.scale.x;
+
+        // Only one neighbor at a time: the one on stage steps out for the chase.
+        watcher = game.currentStage.getDad();
+        if (watcher != null) watcher.visible = false;
+
+        runner = new FlxSprite(0, 0);
+        runner.frames = Paths.getSparrowAtlas('characters/neighbor', 'shared');
+        runner.animation.addByPrefix('run', 'left', 12, true);
+        runner.animation.addByPrefix('grab', 'up', 10, false);
+        runner.animation.play('run');
+        over.add(runner);
+
+        var how:String = mobile ? 'Tap to retry' : 'ENTER to retry    ESC to quit';
+        words = new FlxText(0, 0, 900, 'RUN!\n' + how, 36);
+        words.setFormat(Paths.font('vcr.ttf'), 40, 0xFFFF4040, 'center', FlxTextBorderStyle.OUTLINE, 0xFF000000);
+        words.borderSize = 3;
+        words.scrollFactor.set(0, 0);
+        over.add(words);
+
+        // Retry is handled here, so the catch can play first.
+        over.mustNotExit = true;
+    }
+
+    // Overshoots, then settles.
+    function backOut(t) {
+        var u:Float = t - 1;
+        return 1 + 2.7 * u * u * u + 1.7 * u * u;
+    }
+
+    // Winds up backwards before going.
+    function backIn(t) {
+        return 2.7 * t * t * t - 1.7 * t * t;
+    }
+
+    function smooth(t) {
+        return 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, t)));
+    }
+
+    // The giant neighbor pops in, then turns over slowly and smoothly.
+    function tumble() {
+        var pop:Float = backOut(Math.min(1, clock / 0.7));
+        var size:Float = 1.12 * pop * (1 + Math.sin(clock * 2.4) * 0.06);
+        var side:Float = Math.cos(clock * flipSpeed);
+        var over:Float = Math.cos(clock * flipSpeed * 0.63);
+        giant.flipX = side < 0;
+        giant.flipY = over < 0;
+        giant.scale.set(Math.abs(side) * size, Math.abs(over) * size);
+        giant.angle = clock * spinSpeed + Math.sin(clock * 3.1) * 8;
+        giant.x = deathX - giant.frameWidth / 2;
+        giant.y = floorY - 320 - giant.frameHeight / 2 + Math.sin(clock * 2.4) * 18;
+    }
+
+    // Where someone is along the back-and-forth: eases in and out at each end.
+    function along(time) {
+        return 0.5 - 0.5 * Math.cos(Math.PI * time / chaseSpeed);
+    }
+
+    // One hop: height, and how squashed they are, from how far through it they are.
+    function hop(time, rate) {
+        var h:Float = (time * rate) % 1;
+        var up:Float = 4 * h * (1 - h);
+        var near:Float = Math.min(h, 1 - h);
+        var wide:Float = 1 - up * 0.07;
+        var tall:Float = 1 + up * 0.09;
+        if (near < 0.16) {
+            var k:Float = smooth(1 - near / 0.16);
+            wide += k * 0.17;
+            tall -= k * 0.2;
+        }
+        return [up, wide, tall];
+    }
+
+    function chaseScene(game, over, elapsed) {
+        // The part of the world the camera can see right now.
+        var zoom:Float = FlxG.camera.zoom;
+        var wide:Float = FlxG.width / zoom;
+        var left:Float = FlxG.camera.scroll.x + (FlxG.width - wide) / 2;
+        var floor:Float = floorY;
+
+        if (words != null) {
+            var pop:Float = backOut(Math.min(1, clock / 0.6)) / zoom;
+            words.scale.set(pop, pop);
+            words.angle = Math.sin(clock * 3) * 2.5;
+            words.x = FlxG.width / 2 - 450;
+            words.y = FlxG.height / 2 - 270 / zoom + Math.sin(clock * 4) * 7;
+        }
+
+        if (!catching && !done) {
+            var late:Float = clock + chaseSpeed * 20 - 0.45;
+            bfAt = left + wide * (0.12 + 0.76 * along(clock));
+            nbAt = left + wide * (0.12 + 0.76 * along(late));
+
+            // Which way they're heading, squeezing thin while they turn round.
+            var goBf:Float = Math.sin(Math.PI * clock / chaseSpeed);
+            var goNb:Float = Math.sin(Math.PI * late / chaseSpeed);
+            var turnBf:Float = 0.25 + 0.75 * Math.min(1, Math.abs(goBf) * 3);
+            var turnNb:Float = 0.25 + 0.75 * Math.min(1, Math.abs(goNb) * 3);
+
+            var a = hop(clock, 2.7);
+            var b = hop(clock + 0.13, 2.2);
+            placeBf(bfAt, floor - a[0] * 70, goBf > 0, goBf * 12, a[1] * turnBf, a[2]);
+            placeNeighbor('run', nbAt, floor - b[0] * 55, goNb > 0, goNb * 7, b[1] * turnNb, b[2]);
+            readInput(game, over);
+            return;
+        }
+        if (done) return;
+
+        timer += elapsed;
+        var side:Float = bfAt >= lungeFrom ? 1 : -1;
+        var grabAt:Float = bfAt - side * 175;
+        var exit:Float = bfAt - left > wide / 2 ? 1 : -1;
+        var back:Float = lungeFrom - side * 70;
+
+        if (timer < 0.35) {
+            // He crouches and leans back; BF bounces on the spot.
+            var k:Float = smooth(timer / 0.35);
+            var a = hop(timer, 4);
+            placeBf(bfAt, floor - a[0] * 30, side > 0, 0, a[1], a[2]);
+            placeNeighbor('run', lungeFrom + (back - lungeFrom) * k, floor, side > 0, -side * 14 * k, 1 + 0.2 * k, 1 - 0.22 * k);
+        } else if (timer < 0.85) {
+            // A big leap.
+            var u:Float = (timer - 0.35) / 0.5;
+            var arc:Float = 4 * u * (1 - u);
+            placeBf(bfAt, floor, side < 0, 0, 1 - 0.06 * arc, 1 + 0.08 * arc);
+            placeNeighbor(u < 0.55 ? 'run' : 'grab', back + (grabAt - back) * smooth(u), floor - arc * 230, side > 0, side * 16 * (1 - u), 1 - 0.12 * arc, 1 + 0.18 * arc);
+        } else if (timer < 1.35) {
+            // Splat, and a jelly wobble that dies down.
+            var u:Float = timer - 0.85;
+            var w:Float = Math.cos(u * 30) * Math.exp(-u * 7);
+            placeBf(bfAt, floor, side < 0, 0, 1 - 0.22 * w, 1 + 0.22 * w);
+            placeNeighbor('grab', grabAt, floor, false, 0, 1 + 0.28 * w, 1 - 0.26 * w);
+        } else {
+            // He winds up and hops off with him.
+            var u:Float = Math.min(1, (timer - 1.35) / 1.15);
+            var move:Float = exit * wide * 1.35 * backIn(u);
+            var lift:Float = smooth(u * 4);
+            var a = hop(timer - 0.09, 3.1);
+            var b = hop(timer, 3.1);
+            placeBf(bfAt + move, floor - 80 * lift - a[0] * 45, exit < 0, -55 * exit * lift, a[1], a[2]);
+            placeNeighbor('run', grabAt + move, floor - b[0] * 60 * lift, exit > 0, exit * 9 * lift, b[1], b[2]);
+        }
+
+        if (timer >= 2.6) {
+            done = true;
+            words.visible = false;
+            // Now let the game do its normal retry. Other input stays locked.
+            over.confirmDeath();
+        }
+    }
+
+    function readInput(game, over) {
+        if (clock < 0.6) return;
+        var accept:Bool = game.controls.ACCEPT_P;
+        var quit:Bool = game.controls.BACK_P;
+        if (mobile && TouchUtil.justPressed) {
+            if (TouchUtil.overlaps(over.backButton)) quit = true;
+            else accept = true;
+        }
+
+        if (quit) {
+            done = true;
+            over.mustNotExit = false;
+            over.goBack();
+        } else if (accept) {
+            catching = true;
+            timer = 0;
+            lungeFrom = nbAt;
+            words.visible = false;
+            FunkinSound.playOnce(Paths.sound('gameplay/gameover/fnf_loss_sfx-neighbor'));
+        }
+    }
+
+    function placeBf(x, feet, faceRight, lean, sx, sy) {
+        // For BF and Pico, flipped means facing right.
+        chaser.flipX = faceRight;
+        chaser.angle = lean;
+        chaser.scale.set(baseScale * sx, baseScale * sy);
+        chaser.x = x - hidden.width / 2;
+        // Keep the feet on the floor while squashing.
+        chaser.y = feet - hidden.height + hidden.height * (1 - sy) / 2;
+        // Pico has no 'scared' pose, so he panics with his "oh no" one.
+        var panic:String = chaser.hasAnimation('scared') ? 'scared' : 'shit';
+        if (chaser.getCurrentAnimation() != panic || chaser.isAnimationFinished()) chaser.playAnimation(panic, true);
+    }
+
+    function placeNeighbor(name, x, feet, faceRight, lean, sx, sy) {
+        if (runner.animation.curAnim.name != name) runner.animation.play(name);
+        var size:Float = 0.9;
+        runner.flipX = faceRight && name == 'run';
+        runner.angle = lean;
+        runner.scale.set(size * sx, size * sy);
+        runner.centerOrigin();
+        // Where the middle of his body and his feet sit inside the frame.
+        var middle:Float = name == 'grab' ? 450 : (runner.flipX ? 475 : 414);
+        var bottom:Float = name == 'grab' ? 837 : 725;
+        runner.x = x - runner.frameWidth / 2 - (middle - runner.frameWidth / 2) * size * sx;
+        runner.y = feet - runner.frameHeight / 2 - (bottom - runner.frameHeight / 2) * size * sy;
+    }
+}

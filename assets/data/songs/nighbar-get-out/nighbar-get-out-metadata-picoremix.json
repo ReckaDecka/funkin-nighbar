@@ -1,0 +1,50 @@
+{
+  "version": "2.2.4",
+  "songName": "Get Out",
+  "artist": "Unknown Artist",
+  "offsets": {},
+  "playData": {
+    "difficulties": [
+      "normal",
+      "fuckyou"
+    ],
+    "characters": {
+      "player": "pico-nighbar",
+      "opponent": "neighbor",
+      "girlfriend": "",
+      "instrumental": "picoremix",
+      "altInstrumentals": [],
+      "playerVocals": [],
+      "opponentVocals": [
+        "neighbor"
+      ]
+    },
+    "stage": "the house",
+    "noteStyle": "funkin",
+    "album": "NEIGHBOR",
+    "previewEnd": 0.0669296257295329,
+    "ratings": {
+      "normal": 0,
+      "fuckyou": 20
+    },
+    "previewStart": 0,
+    "stickerPack": "nighbar"
+  },
+  "generatedBy": "Friday Night Funkin' - v0.8.4",
+  "timeChanges": [
+    {
+      "t": 0,
+      "b": 0,
+      "bpm": 152,
+      "bt": [
+        4,
+        4,
+        4,
+        4
+      ]
+    }
+  ],
+  "charter": "Unknown",
+  "timeFormat": "ms",
+  "looped": false
+}

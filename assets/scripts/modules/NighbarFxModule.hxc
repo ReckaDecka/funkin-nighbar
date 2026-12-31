@@ -1,0 +1,226 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import funkin.util.PlatformUtil;
+import flixel.FlxG;
+import flixel.FlxSprite;
+import flixel.util.FlxColor;
+import flixel.addons.display.FlxRuntimeShader;
+import openfl.filters.ShaderFilter;
+
+// Extra flair: hit sparks, a shockwave on the drop, singer glow at the edges,
+// and a colour split during the figure 8.
+class NighbarFxModule extends Module {
+    var mobile:Bool = false;
+    var sparkCount:Int = 60;
+
+    var lastGame = null;
+    var sparks = null;
+    var speeds = null;
+    var lives = null;
+    var next:Int = 0;
+    var ring = null;
+    var ringTime:Float = 1;
+    var edges = null;
+    var mySing:Float = 0;
+    var theirSing:Float = 0;
+    var lastTime:Float = 0;
+    var split = null;
+    var splitting:Bool = false;
+
+    public function new() {
+        super('NighbarFxModule', 2900);
+        var host = Std.string(PlatformUtil.detectHostPlatform());
+        mobile = host == 'ANDROID' || host == 'IOS';
+        if (mobile) sparkCount = 28;
+    }
+
+    function isOurs(game) {
+        return game != null && game.currentSong != null && game.currentSong.id == 'nighbar-get-out'
+            && game.playerStrumline != null && game.currentChart != null;
+    }
+
+    function colour(game, lane) {
+        if (game.currentVariation == 'neighbor') {
+            if (lane == 0) return 0xFF2020;
+            if (lane == 1) return 0xFFE000;
+            if (lane == 2) return 0x22C8FF;
+            return 0x30E040;
+        }
+        if (lane == 0) return 0xC24B99;
+        if (lane == 1) return 0x00E5FF;
+        if (lane == 2) return 0x12FA05;
+        return 0xF9393F;
+    }
+
+    function image(game, name, front) {
+        var sprite = new FlxSprite(0, 0);
+        sprite.loadGraphic(Paths.image(name));
+        sprite.cameras = [game.camHUD];
+        sprite.scrollFactor.set(0, 0);
+        sprite.visible = false;
+        if (front) {
+            sprite.zIndex = 4000;
+            game.add(sprite);
+        } else {
+            sprite.zIndex = -50;
+            game.insert(0, sprite);
+        }
+        return sprite;
+    }
+
+    function setup(game) {
+        lastGame = game;
+        ringTime = 1;
+        lastTime = 0;
+        splitting = false;
+        edges = [image(game, 'nighbar_edge', false), image(game, 'nighbar_edge', false)];
+        for (i in 0...2) {
+            edges[i].setGraphicSize(150, FlxG.height);
+            edges[i].updateHitbox();
+            edges[i].x = i == 0 ? 0 : FlxG.width - 150;
+            edges[i].flipX = i == 1;
+        }
+        ring = image(game, 'nighbar_ring', true);
+        sparks = [];
+        speeds = [];
+        lives = [];
+        for (i in 0...sparkCount) {
+            sparks.push(image(game, 'nighbar_spark', true));
+            speeds.push([0.0, 0.0]);
+            lives.push(0.0);
+        }
+    }
+
+    function burst(x, y, color, amount) {
+        for (n in 0...amount) {
+            var i:Int = next;
+            next = (next + 1) % sparkCount;
+            var angle:Float = FlxG.random.float(0, Math.PI * 2);
+            var speed:Float = FlxG.random.float(160, 520);
+            speeds[i][0] = Math.cos(angle) * speed;
+            speeds[i][1] = Math.sin(angle) * speed - 120;
+            lives[i] = 1;
+            sparks[i].x = x - 4;
+            sparks[i].y = y - 4;
+            sparks[i].color = color;
+            sparks[i].angle = FlxG.random.float(0, 90);
+        }
+    }
+
+    function shockwave(x, y, color) {
+        ringTime = 0;
+        ring.color = color;
+        ring.x = x - ring.frameWidth / 2;
+        ring.y = y - ring.frameHeight / 2;
+    }
+
+    function stopSplit() {
+        if (splitting) FlxG.camera.filters = [];
+        splitting = false;
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (!isOurs(game)) return;
+        if (game != lastGame) setup(game);
+        if (game.isPlayerDying || game.isGameOverState) {
+            stopSplit();
+            return;
+        }
+        if (game.subState != null) return; // paused
+
+        var time:Float = Conductor.instance.songPosition;
+        var beat:Float = time / Conductor.instance.beatLengthMs;
+        var part:Float = beat - Math.floor(beat);
+        var pulse:Float = (1 - part) * (1 - part);
+
+        var drop:Float = -1;
+        var since:Float = -1;
+        var end:Float = -1;
+        for (e in game.currentChart.events) {
+            if (e.eventKind == 'ModchartBounce') {
+                if (Std.string(e.value.value1).toUpperCase() == 'ON') {
+                    if (drop < 0) drop = e.time;
+                } else if (end < 0) end = e.time;
+            } else if (e.eventKind == 'Cinematics' && drop < 0 && Std.string(e.value.value1) == '1') since = e.time;
+        }
+
+        // Shockwave right on the drop.
+        if (drop >= 0 && lastTime < drop && time >= drop && time - drop < 500) {
+            shockwave(FlxG.width / 2, FlxG.height / 2, 0xFF3030);
+            burst(FlxG.width / 2, FlxG.height / 2, 0xFFB030, 24);
+        }
+        lastTime = time;
+
+        // Colour split on the beat while the figure 8 is going.
+        if (drop >= 0 && time >= drop && time < end) {
+            if (split == null) split = new FlxRuntimeShader(Assets.getText(Paths.frag('nighbar_split')));
+            if (!splitting) {
+                FlxG.camera.filters = [new ShaderFilter(split)];
+                splitting = true;
+            }
+            split.setFloat('_amount', 0.0006 + pulse * 0.0022);
+        } else stopSplit();
+
+        mySing = Math.max(0, mySing - event.elapsed * 4);
+        theirSing = Math.max(0, theirSing - event.elapsed * 4);
+        var neighborMine:Bool = game.currentVariation == 'neighbor';
+        var neighborGlow:Float = neighborMine ? mySing : theirSing;
+        var otherGlow:Float = neighborMine ? theirSing : mySing;
+        // The neighbor's side of the screen glows red, his rival's glows blue.
+        var neighborEdge:Int = neighborMine ? 1 : 0;
+        for (i in 0...2) {
+            var strength:Float = i == neighborEdge ? neighborGlow : otherGlow;
+            edges[i].visible = strength > 0.01;
+            edges[i].alpha = strength * 0.45;
+            edges[i].color = i == neighborEdge ? 0xFF2020 : 0x2090FF;
+        }
+
+        for (i in 0...sparkCount) {
+            var spark = sparks[i];
+            if (lives[i] <= 0) {
+                spark.visible = false;
+                continue;
+            }
+            lives[i] -= event.elapsed * 2.6;
+            speeds[i][1] += 900 * event.elapsed;
+            spark.x += speeds[i][0] * event.elapsed;
+            spark.y += speeds[i][1] * event.elapsed;
+            // Spin, and shrink away instead of just fading.
+            spark.angle += speeds[i][0] * event.elapsed;
+            var left:Float = Math.max(0, lives[i]);
+            spark.scale.set(0.35 + left * 0.75, 0.35 + left * 0.75);
+            spark.alpha = Math.min(1, left * 2);
+            spark.visible = lives[i] > 0;
+        }
+
+        ringTime += event.elapsed * 1.8;
+        ring.visible = ringTime < 1;
+        if (ring.visible) {
+            var ease:Float = 1 - Math.pow(1 - ringTime, 3);
+            var size:Float = 0.3 + ease * 3.8;
+            ring.angle = ringTime * 40;
+            ring.scale.set(size, size);
+            ring.alpha = 1 - ringTime;
+        }
+    }
+
+    override function onNoteHit(event) {
+        super.onNoteHit(event);
+        var game = PlayState.instance;
+        if (!isOurs(game) || game != lastGame) return;
+        var data:Int = event.note.noteData.data;
+        if (data >= 4) {
+            theirSing = 1;
+            return;
+        }
+        mySing = 1;
+        var lane:Int = data % 4;
+        var arrow = game.playerStrumline.strumlineNotes.members[lane];
+        var x:Float = arrow.x - arrow.offset.x + arrow.origin.x;
+        var y:Float = arrow.y - arrow.offset.y + arrow.origin.y;
+        burst(x, y, colour(game, lane), mobile ? 3 : 6);
+    }
+}

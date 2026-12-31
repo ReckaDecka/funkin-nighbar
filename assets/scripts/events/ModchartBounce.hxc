@@ -1,0 +1,22 @@
+import funkin.play.event.SongEvent;
+import funkin.modding.module.ModuleHandler;
+
+class ModchartBounce extends SongEvent {
+  public function new() {
+    super('ModchartBounce');
+  }
+
+  override function handleEvent(data:SongEventData) {
+    ModuleHandler.getModule('ModchartBounceModule').scriptCall('updateSettings', [data.value.value1, data.value.value2]);
+  }
+
+  function getEventSchema() {
+    return [
+      { name: "value1", title: "Cam Bounce (ON/OFF)", defaultValue: "ON", type: "string" },
+      { name: "value2", title: "Icon Bounce (ON/OFF)", defaultValue: "ON", type: "string" }
+    ];
+  }
+
+  function getTitle() { return "Modchart Bounce"; }
+}
+

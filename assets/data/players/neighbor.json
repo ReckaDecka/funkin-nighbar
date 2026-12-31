@@ -1,0 +1,200 @@
+{
+  "version": "1.0.0",
+  "name": "NEIGHBOR",
+  "ownedChars": [
+    "neighbor"
+  ],
+  "showUnownedChars": false,
+  "unlocked": true,
+  "freeplayStyle": "bf",
+  "stickerPack": "nighbar",
+  "freeplayDJ": {
+    "renderType": "sparrow",
+    "assetPath": "freeplay/neighbor-dj",
+    "text1": "NEIGHBOR",
+    "text2": "GET OUT OF MY HOUSE",
+    "text3": "STAY OUT OF THE BASEMENT",
+    "animations": [
+      {
+        "name": "intro",
+        "prefix": "intro",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false
+      },
+      {
+        "name": "idle",
+        "prefix": "idle",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false,
+        "frameIndices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ]
+      },
+      {
+        "name": "confirm",
+        "prefix": "confirm",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false
+      },
+      {
+        "name": "fistPump",
+        "prefix": "fistPump",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false
+      },
+      {
+        "name": "loss",
+        "prefix": "loss",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false
+      },
+      {
+        "name": "newUnlock",
+        "prefix": "newUnlock",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false
+      },
+      {
+        "name": "charSelect",
+        "prefix": "charSelect",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false
+      },
+      {
+        "name": "idleEasterEgg",
+        "prefix": "idleEasterEgg",
+        "offsets": [
+          -30,
+          65
+        ],
+        "frameRate": 24,
+        "looped": false
+      }
+    ],
+    "fistPump": {
+      "introStartFrame": 0,
+      "introEndFrame": -1,
+      "loopStartFrame": 0,
+      "loopEndFrame": -1,
+      "introBadStartFrame": 0,
+      "introBadEndFrame": -1,
+      "loopBadStartFrame": 0,
+      "loopBadEndFrame": -1
+    }
+  },
+  "charSelect": {
+    "position": 5,
+    "gf": {
+      "assetPath": "charSelect/nighbarMannequin",
+      "visualizer": false
+    }
+  },
+  "results": {
+    "music": {},
+    "perfectGold": [
+      {
+        "renderType": "sparrow",
+        "assetPath": "resultScreen/neighbor-results",
+        "offsets": [
+          560,
+          40
+        ],
+        "zIndex": 500
+      }
+    ],
+    "perfect": [
+      {
+        "renderType": "sparrow",
+        "assetPath": "resultScreen/neighbor-results",
+        "offsets": [
+          560,
+          40
+        ],
+        "zIndex": 500
+      }
+    ],
+    "excellent": [
+      {
+        "renderType": "sparrow",
+        "assetPath": "resultScreen/neighbor-results",
+        "offsets": [
+          560,
+          40
+        ],
+        "zIndex": 500
+      }
+    ],
+    "great": [
+      {
+        "renderType": "sparrow",
+        "assetPath": "resultScreen/neighbor-results",
+        "offsets": [
+          560,
+          40
+        ],
+        "zIndex": 500
+      }
+    ],
+    "good": [
+      {
+        "renderType": "sparrow",
+        "assetPath": "resultScreen/neighbor-results",
+        "offsets": [
+          560,
+          40
+        ],
+        "zIndex": 500
+      }
+    ],
+    "loss": [
+      {
+        "renderType": "sparrow",
+        "assetPath": "resultScreen/neighbor-loss",
+        "offsets": [
+          560,
+          40
+        ],
+        "zIndex": 500
+      }
+    ]
+  }
+}

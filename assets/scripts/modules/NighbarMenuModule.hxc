@@ -1,0 +1,181 @@
+import funkin.modding.module.Module;
+import funkin.ui.story.StoryMenuState;
+import funkin.ui.mainmenu.MainMenuState;
+import funkin.ui.title.TitleState;
+import flixel.FlxG;
+import flixel.FlxSprite;
+import flixel.text.FlxText;
+
+// Menus: the bedroom behind the main menu, this week first in Story Mode, and
+// one very clumsy mannequin on the title screen.
+class NighbarMenuModule extends Module {
+    var storyMenu = null;
+    var mainMenu = null;
+    var broken:Bool = false;
+    var title = null;
+    var mannequin = null;
+    var helper = null;
+    var clock:Float = 0;
+    var picked:Bool = false;
+
+    public function new() {
+        super('NighbarMenuModule', 3000);
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var state = FlxG.state;
+        if (state == null) return;
+
+        // If something here fails, say why on screen instead of dying quietly.
+        try {
+            if (Std.isOfType(state, MainMenuState)) mainScreen(state);
+            else if (Std.isOfType(state, StoryMenuState)) story(state);
+            else if (Std.isOfType(state, TitleState) && !broken) titleScreen(state, event.elapsed);
+        } catch (e:Dynamic) {
+            if (broken) return;
+            broken = true;
+            if (Std.isOfType(state, TitleState) && state.gfDance != null) {
+                state.gfDance.visible = true; // the plain wobbling mannequin
+                if (mannequin != null) mannequin.visible = false;
+                if (helper != null) helper.visible = false;
+            }
+            var note = new FlxText(10, 10, FlxG.width - 20, 'NIGHBAR menu error: ' + e, 16);
+            note.scrollFactor.set(0, 0);
+            state.add(note);
+        }
+    }
+
+    function story(menu) {
+        if (menu != storyMenu) {
+            if (menu.levelList.indexOf('nighbar') < 0) return;
+            storyMenu = menu;
+            // This week goes to the top of the list.
+            menu.levelList.remove('nighbar');
+            menu.levelList.unshift('nighbar');
+            menu.buildLevelTitles();
+            if (!picked) {
+                picked = true;
+                menu.currentLevelId = 'nighbar';
+            }
+            menu.changeLevel(0);
+        }
+    }
+
+    // The bedroom goes behind the buttons that lead to Story Mode, Freeplay and Options.
+    function mainScreen(menu) {
+        if (menu == mainMenu || menu.bg == null || menu.magenta == null) return;
+        mainMenu = menu;
+        var back = menu.bg;
+        back.loadGraphic(Paths.image('nighbar_room'));
+        back.setGraphicSize(Std.int(FlxG.width * 1.2));
+        back.updateHitbox();
+        back.screenCenter();
+        // The pink flash when you pick something uses a second copy.
+        var flash = menu.magenta;
+        flash.loadGraphic(Paths.image('nighbar_room'));
+        flash.setGraphicSize(Std.int(back.width));
+        flash.updateHitbox();
+        flash.x = back.x;
+        flash.y = back.y;
+        flash.color = 0xFF70B0;
+    }
+
+    function titleScreen(menu, elapsed) {
+        var dancer = menu.gfDance;
+        if (dancer == null) return;
+        if (menu != title) {
+            title = menu;
+            clock = 0;
+            mannequin = new FlxSprite(0, 0);
+            mannequin.loadGraphic(Paths.image('nighbar_mannequin'));
+            mannequin.origin.set(mannequin.frameWidth / 2, mannequin.frameHeight); // swings from its feet
+            helper = new FlxSprite(0, 0);
+            helper.frames = Paths.getSparrowAtlas('characters/neighbor');
+            helper.animation.addByPrefix('peek', 'right', 1, false);
+            helper.animation.addByPrefix('run', 'left', 12, true);
+            helper.animation.addByPrefix('lift', 'up', 8, false);
+            helper.animation.play('peek');
+            var spot:Int = menu.members.indexOf(dancer) + 1;
+            menu.insert(spot, mannequin);
+            menu.insert(spot + 1, helper);
+        }
+        dancer.visible = false;
+        var ready:Bool = menu.skippedIntro;
+        mannequin.visible = ready;
+        helper.visible = false;
+        if (!ready) return;
+        clock += elapsed;
+        act((clock % 7.2), dancer);
+    }
+
+    function smooth(t) {
+        var k:Float = Math.max(0, Math.min(1, t));
+        return k * k * (3 - 2 * k);
+    }
+
+    // One loop of the little play: wobble, fall, rescue, leave.
+    function act(t, dancer) {
+        var footX:Float = dancer.x + 360; // where the built-in one stands
+        var floor:Float = dancer.y + 652;
+        var edge:Float = FlxG.width;
+        var lean:Float = 0;
+
+        if (t < 2.4) {
+            // Wobbles harder and harder.
+            var k:Float = t / 2.4;
+            lean = Math.sin(t * 7.5) * (2 + 13 * k * k);
+        } else if (t < 3.0) {
+            var k:Float = (t - 2.4) / 0.6;
+            var start:Float = Math.sin(2.4 * 7.5) * 15;
+            lean = start + (-88 - start) * k * k;
+        } else if (t < 4.9) {
+            // Bounces once and lies there.
+            var k:Float = t - 3.0;
+            lean = -88 + Math.abs(Math.sin(k * 14)) * 9 * Math.exp(-k * 6);
+        } else if (t < 5.7) {
+            var k:Float = smooth((t - 4.9) / 0.8);
+            var over:Float = Math.sin(k * Math.PI) * 7;
+            lean = -88 * (1 - k) + over;
+        } else {
+            lean = Math.sin((t - 5.7) * 7.5) * 2;
+        }
+        mannequin.angle = lean;
+        mannequin.x = footX - mannequin.frameWidth / 2;
+        mannequin.y = floor - mannequin.frameHeight;
+
+        if (t >= 3.2 && t < 4.3) {
+            // Peeks in from the side, has a look, ducks back a bit, leans in again.
+            var k:Float = smooth((t - 3.2) / 0.45);
+            var look:Float = Math.sin(Math.max(0, t - 3.65) * 9) * 18;
+            pose('peek', edge + 190 - 250 * k + look, floor, false, -18 * k);
+        } else if (t >= 4.3 && t < 4.9) {
+            var k:Float = smooth((t - 4.3) / 0.6);
+            var hop:Float = Math.abs(Math.sin(k * Math.PI * 3)) * 45;
+            pose('run', edge - 40 + (footX + 150 - (edge - 40)) * k, floor - hop, false, 0);
+        } else if (t >= 4.9 && t < 5.9) {
+            pose('lift', footX + 150, floor, false, -8 * Math.sin(smooth((t - 4.9) / 0.8) * Math.PI));
+        } else if (t >= 5.9 && t < 6.9) {
+            var k:Float = smooth((t - 5.9) / 1.0);
+            var hop:Float = Math.abs(Math.sin(k * Math.PI * 4)) * 45;
+            pose('run', footX + 150 + (edge + 260 - footX - 150) * k, floor - hop, true, 0);
+        }
+    }
+
+    // x is the middle of the pose and y its feet.
+    function pose(name, x, feet, flip, lean) {
+        if (helper == null || helper.frames == null) return;
+        if (helper.animation.curAnim == null || helper.animation.curAnim.name != name) helper.animation.play(name);
+        if (helper.animation.curAnim == null) return;
+        helper.visible = true;
+        var size:Float = 0.8;
+        helper.flipX = flip;
+        helper.angle = lean;
+        helper.scale.set(size, size);
+        helper.centerOrigin();
+        var middle:Float = name == 'peek' ? 700 : (name == 'lift' ? 450 : (flip ? 475 : 414));
+        var bottom:Float = name == 'peek' ? 717 : (name == 'lift' ? 837 : 725);
+        helper.x = x - helper.frameWidth / 2 - (middle - helper.frameWidth / 2) * size;
+        helper.y = feet - helper.frameHeight / 2 - (bottom - helper.frameHeight / 2) * size;
+    }
+}

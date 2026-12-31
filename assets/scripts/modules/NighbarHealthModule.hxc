@@ -1,0 +1,117 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import flixel.FlxSprite;
+import flixel.math.FlxRect;
+
+// Boarded-up planks on the left, a giant key on the right, both icons in the middle.
+// Each bar grows out from its own icon: full health empties the other side.
+class NighbarHealthModule extends Module {
+    var gap:Float = 112;   // from the middle to where each bar starts
+    var long:Float = 250;  // length of each bar
+
+    var lastGame = null;
+    var frames = null;
+    var fills = null;
+    var ghost = null;
+    var amount:Float = 0.5;
+    var lag:Float = 0.5;
+
+    public function new() {
+        super('NighbarHealthModule', 2800);
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (game == null || game.currentSong == null || game.currentSong.id != 'nighbar-get-out') return;
+        var bar = game.healthBar;
+        if (bar == null || game.iconP1 == null || game.iconP2 == null) return;
+        if (game != lastGame) setup(game, bar);
+
+        // The game moves the icons back onto its own bar on every beat,
+        // so this module takes over their placing, faces and bop.
+        game.iconP1.autoUpdate = false;
+        game.iconP2.autoUpdate = false;
+        game.iconP1.bopEvery = 0;
+        game.iconP2.bopEvery = 0;
+        if (game.subState != null && !game.isGameOverState) return; // paused
+
+        bar.visible = false;
+        if (game.healthBarBG != null) game.healthBarBG.visible = false;
+
+        var alpha:Float = bar.alpha;
+        var shown:Bool = alpha > 0.01 && !game.isPlayerDying && !game.isGameOverState;
+        var health:Float = Math.max(0, Math.min(2, game.health));
+
+        // Glide towards the real value; the white trail takes its time.
+        var target:Float = health / 2;
+        amount += (target - amount) * (1 - Math.exp(-event.elapsed * 11));
+        if (lag < amount) lag = amount;
+        else lag += (amount - lag) * (1 - Math.exp(-event.elapsed * 2.5));
+
+        var beat:Float = Conductor.instance.songPosition / Conductor.instance.beatLengthMs;
+        var part:Float = beat - Math.floor(beat);
+        var shake:Float = health < 0.4 ? Math.sin(beat * Math.PI * 8) * 3 : 0;
+
+        var middle:Float = bar.x + bar.width / 2;
+        var centre:Float = bar.y + bar.height / 2;
+        var y:Float = centre - 40;
+
+        // 0 is the left (opponent) side, 1 is yours.
+        for (i in 0...2) {
+            var x:Float = i == 0 ? middle - gap - 280 : middle + gap - 50 + shake;
+            frames[i].x = x;
+            frames[i].y = y;
+            frames[i].visible = shown;
+            frames[i].alpha = alpha;
+            fill(fills[i], i, x, y, i == 0 ? 1 - amount : amount, shown, alpha);
+        }
+        fill(ghost, 1, middle + gap - 50 + shake, y, lag, shown, alpha * 0.85);
+
+        var pop:Float = 1 + 0.18 * Math.pow(1 - part, 3);
+        game.iconP1.updateHealthIcon(health);
+        game.iconP2.updateHealthIcon(2 - health);
+        for (icon in [game.iconP1, game.iconP2]) {
+            icon.setGraphicSize(Std.int(150 * icon.size.x * pop), 0);
+            icon.updateHitbox();
+            icon.y = centre - icon.height / 2;
+        }
+        game.iconP2.x = middle - game.iconP2.width + 14;
+        game.iconP1.x = middle - 14;
+    }
+
+    // Shows part of a bar, starting from the end next to its icon.
+    function fill(sprite, side, x, y, how, shown, alpha) {
+        var length:Float = Math.max(0, Math.min(1, how)) * long;
+        sprite.x = x;
+        sprite.y = y;
+        sprite.alpha = alpha;
+        sprite.visible = shown && length >= 1;
+        sprite.clipRect = new FlxRect(side == 0 ? 280 - length : 50, 0, length, 80);
+    }
+
+    function make(game, bar, name, z) {
+        var sprite = new FlxSprite(0, 0);
+        sprite.loadGraphic(Paths.image(name));
+        sprite.cameras = [game.camHUD];
+        sprite.scrollFactor.set(0, 0);
+        sprite.zIndex = z; // above the old bar, below the icons
+        sprite.visible = false;
+        game.insert(game.members.indexOf(bar) + 1 + (z - 802), sprite);
+        return sprite;
+    }
+
+    function setup(game, bar) {
+        lastGame = game;
+        amount = game.health / 2;
+        lag = amount;
+        var other:String = game.currentVariation == 'picoremix' ? 'pico' : 'bf';
+        var swapped:Bool = game.currentVariation == 'neighbor';
+        frames = [make(game, bar, 'nighbar_hb_frame_l', 802), make(game, bar, 'nighbar_hb_frame_r', 803)];
+        var left = make(game, bar, 'nighbar_hb_' + (swapped ? other : 'neighbor') + '_l', 804);
+        ghost = make(game, bar, 'nighbar_hb_ghost_r', 805);
+        var right = make(game, bar, 'nighbar_hb_' + (swapped ? 'neighbor' : other) + '_r', 806);
+        fills = [left, right];
+    }
+}

@@ -1,0 +1,171 @@
+{
+  "version": "1.0.0",
+  "name": "Neighbor",
+  "assetPath": "characters/neighbor",
+  "singTime": 4,
+  "isPixel": false,
+  "scale": 1,
+  "healthIcon": {
+    "id": "neighbor",
+    "isPixel": false,
+    "flipX": false,
+    "scale": 1
+  },
+  "animations": [
+    {
+      "name": "idle",
+      "prefix": "idle",
+      "offsets": [
+        0,
+        0
+      ],
+      "frameRate": 12,
+      "frameIndices": []
+    },
+    {
+      "name": "singLEFT",
+      "prefix": "left",
+      "offsets": [
+        176,
+        55
+      ],
+      "frameRate": 12,
+      "frameIndices": []
+    },
+    {
+      "name": "singDOWN",
+      "prefix": "down",
+      "offsets": [
+        31,
+        -44
+      ],
+      "frameRate": 12,
+      "frameIndices": []
+    },
+    {
+      "name": "singUP",
+      "prefix": "up",
+      "offsets": [
+        58,
+        141
+      ],
+      "frameRate": 12,
+      "frameIndices": []
+    },
+    {
+      "name": "singRIGHT",
+      "prefix": "right",
+      "offsets": [
+        24,
+        18
+      ],
+      "frameRate": 12,
+      "frameIndices": []
+    },
+    {
+      "name": "singLEFTmiss",
+      "prefix": "down",
+      "offsets": [
+        31,
+        -44
+      ],
+      "frameRate": 12,
+      "frameIndices": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "singDOWNmiss",
+      "prefix": "down",
+      "offsets": [
+        31,
+        -44
+      ],
+      "frameRate": 12,
+      "frameIndices": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "singUPmiss",
+      "prefix": "down",
+      "offsets": [
+        31,
+        -44
+      ],
+      "frameRate": 12,
+      "frameIndices": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "singRIGHTmiss",
+      "prefix": "down",
+      "offsets": [
+        31,
+        -44
+      ],
+      "frameRate": 12,
+      "frameIndices": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "firstDeath",
+      "prefix": "down",
+      "offsets": [
+        31,
+        -44
+      ],
+      "frameRate": 12,
+      "frameIndices": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "name": "deathLoop",
+      "prefix": "down",
+      "offsets": [
+        31,
+        -44
+      ],
+      "frameRate": 12,
+      "frameIndices": [
+        2
+      ],
+      "looped": true
+    },
+    {
+      "name": "deathConfirm",
+      "prefix": "idle",
+      "offsets": [
+        0,
+        0
+      ],
+      "frameRate": 12,
+      "frameIndices": []
+    }
+  ],
+  "flipX": false
+}

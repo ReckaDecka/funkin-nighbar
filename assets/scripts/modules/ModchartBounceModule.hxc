@@ -1,0 +1,95 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import flixel.tweens.FlxTween;
+import flixel.tweens.FlxEase;
+import flixel.FlxG;
+
+class ModchartBounceModule extends Module {
+    public var bouncey:Bool = false;
+    public var icoBouncey:Bool = false;
+    
+    var timesLol:Int = 0;
+    var timesLol2:Int = 0;
+    
+    var value1:Float = 0;
+    var value2:Float = 0;
+
+    public function new() {
+        super('ModchartBounceModule');
+    }
+
+    public function updateSettings(v1:String, v2:String) {
+        if (v1.toUpperCase() == 'ON') {
+            bouncey = true;
+        } else if (v1.toUpperCase() == 'OFF') {
+            bouncey = false;
+            timesLol2 = 2;
+        }
+        
+        if (v2.toUpperCase() == 'ON') {
+            icoBouncey = true;
+        } else if (v2.toUpperCase() == 'OFF') {
+            icoBouncey = false;
+        }
+    }
+
+    override function onBeatHit() {
+        var game = PlayState.instance;
+        if (game == null) return;
+
+        value1 = (game.downscroll ? 23.2 : 584.8);
+        value2 = (game.downscroll ? -1.8 : 559.8);
+
+        var c1 = (Conductor.instance.beatLengthMs / 1000) * 0.25;
+        var c4 = (Conductor.instance.beatLengthMs / 1000) * 0.75;
+
+        if (bouncey) {
+            FlxTween.tween(game.camHUD, {y: 15}, c1, {
+                ease: FlxEase.sineIn, 
+                onComplete: function(twn:FlxTween) { onTweenCompleted(); }
+            });
+
+            if (icoBouncey) {
+                FlxTween.tween(game.iconP1, {y: value1}, c1, {ease: FlxEase.sineIn});
+                FlxTween.tween(game.iconP2, {y: value1}, c1, {ease: FlxEase.sineIn});
+            }
+        } else if (timesLol2 == 2) {
+            FlxTween.tween(game.camHUD, {angle: 0}, c4);
+            if (game.iconP1 != null) FlxTween.tween(game.iconP1, {angle: 0}, c4);
+            if (game.iconP2 != null) FlxTween.tween(game.iconP2, {angle: 0}, c4);
+            timesLol2 = 1;
+        }
+    }
+
+    function onTweenCompleted() {
+        var game = PlayState.instance;
+        if (game == null) return;
+        
+        var c4 = (Conductor.instance.beatLengthMs / 1000) * 0.75;
+
+        if (timesLol == 2) timesLol = 0;
+        timesLol++;
+
+        FlxTween.tween(game.camHUD, {y: 0}, c4, {ease: FlxEase.sineOut});
+
+        if (icoBouncey) {
+            FlxTween.tween(game.iconP1, {y: value2}, c4, {ease: FlxEase.sineOut});
+            FlxTween.tween(game.iconP2, {y: value2}, c4, {ease: FlxEase.sineOut});
+        }
+
+        if (timesLol == 1) {
+            FlxTween.tween(game.camHUD, {angle: -0.5}, c4);
+            if (icoBouncey) {
+                FlxTween.tween(game.iconP1, {angle: -3}, c4);
+                FlxTween.tween(game.iconP2, {angle: -3}, c4);
+            }
+        } else if (timesLol == 2) {
+            FlxTween.tween(game.camHUD, {angle: 0.5}, c4);
+            if (icoBouncey) {
+                FlxTween.tween(game.iconP1, {angle: 3}, c4);
+                FlxTween.tween(game.iconP2, {angle: 3}, c4);
+            }
+        }
+    }
+}

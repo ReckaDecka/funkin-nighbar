@@ -1,0 +1,20 @@
+import funkin.modding.module.Module;
+import funkin.data.freeplay.player.PlayerRegistry;
+
+// Tells the game our copy of Pico counts as Pico, so Freeplay lists his remix.
+class NighbarPicoModule extends Module {
+    public function new() {
+        super('NighbarPicoModule');
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var pico = PlayerRegistry.instance.fetchEntry('pico');
+        if (pico == null) return;
+        var owned = pico.getOwnedCharacterIds();
+        if (owned.indexOf('pico-nighbar') < 0) {
+            owned.push('pico-nighbar');
+            PlayerRegistry.instance.ownedCharacterIds.set('pico-nighbar', 'pico');
+        }
+    }
+}

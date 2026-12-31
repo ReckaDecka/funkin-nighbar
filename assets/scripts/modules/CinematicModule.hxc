@@ -1,0 +1,233 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import funkin.Preferences;
+import funkin.util.PlatformUtil;
+import flixel.FlxG;
+import flixel.FlxCamera;
+import flixel.tweens.FlxTween;
+import flixel.FlxSprite;
+import flixel.util.FlxColor;
+
+// Always-on cinematic look and effects for Get Out, on every difficulty.
+class CinematicModule extends Module {
+    var mobile:Bool = false;
+    var dustCount:Int = 36;
+    var barSize:Float = 36;
+
+    var lastGame = null;
+    var tint = null;
+    var vignette = null;
+    var dust = null;
+    var barTop = null;
+    var barBottom = null;
+    var sides = null;
+    var frame = null;
+    var bars:Float = 0;
+    var side:Float = 14;
+    var fade = null;
+    var title = null;
+    var lastTime:Float = 0;
+    var lastStrike:Int = 0;
+
+    public function new() {
+        super('CinematicModule', 2700); // after anything that moves the HUD
+        var host = Std.string(PlatformUtil.detectHostPlatform());
+        mobile = host == 'ANDROID' || host == 'IOS';
+        if (mobile) {
+            dustCount = 12;
+            barSize = 22;
+            side = 8;
+        }
+    }
+
+    function isActive(game) {
+        return game != null && game.currentSong != null && game.currentSong.id == 'nighbar-get-out'
+            && game.currentChart != null;
+    }
+
+    function setup(game) {
+        lastGame = game;
+        lastTime = -10000;
+        lastStrike = -1;
+
+        // A camera of its own, under the HUD, that never zooms, tilts or bounces,
+        // so the frame stays glued to the screen and the arrows stay on top.
+        frame = new FlxCamera();
+        frame.bgColor = 0;
+        FlxG.cameras.insert(frame, FlxG.cameras.list.indexOf(game.camHUD), false);
+        bars = barSize;
+
+        tint = layer(game, new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, FlxColor.WHITE), 1);
+        vignette = layer(game, fullScreen('nighbar_vignette'), 2);
+        dust = [];
+        for (i in 0...dustCount) {
+            var size:Int = FlxG.random.int(3, 6);
+            var speck = new FlxSprite(FlxG.random.float(0, FlxG.width), FlxG.random.float(0, FlxG.height));
+            speck.loadGraphic(Paths.image('nighbar_dust'));
+            speck.scale.set(size / 7, size / 7);
+            dust.push(layer(game, speck, 3));
+        }
+        barTop = layer(game, new FlxSprite(-100, -400).makeGraphic(FlxG.width + 200, 400, FlxColor.BLACK), 4);
+        barBottom = layer(game, new FlxSprite(-100, FlxG.height).makeGraphic(FlxG.width + 200, 400, FlxColor.BLACK), 4);
+        // Thin side borders hide the slivers the screen tilt opens up.
+        sides = [];
+        sides.push(layer(game, new FlxSprite(0, 0).makeGraphic(Std.int(side), FlxG.height, FlxColor.BLACK), 4));
+        sides.push(layer(game, new FlxSprite(FlxG.width - side, 0).makeGraphic(Std.int(side), FlxG.height, FlxColor.BLACK), 4));
+
+        fade = front(game, new FlxSprite(-200, -200).makeGraphic(FlxG.width + 400, FlxG.height + 400, FlxColor.BLACK), 8000);
+        var card = new FlxSprite(0, 0);
+        card.loadGraphic(Paths.image(game.currentDifficulty == 'fuckyou' ? 'nighbar_title_fuckyou' : 'nighbar_title_getout'));
+        card.x = (FlxG.width - card.width) / 2;
+        card.y = FlxG.height * 0.38;
+        title = front(game, card, 8001);
+    }
+
+    function fullScreen(name) {
+        var sprite = new FlxSprite(0, 0);
+        sprite.loadGraphic(Paths.image(name));
+        sprite.setGraphicSize(FlxG.width, FlxG.height);
+        sprite.updateHitbox();
+        return sprite;
+    }
+
+    function layer(game, sprite, z) {
+        sprite.cameras = [frame];
+        sprite.scrollFactor.set(0, 0);
+        sprite.zIndex = z;
+        game.add(sprite);
+        return sprite;
+    }
+
+    // After a retry, undo whatever the black-bar event had faded out.
+    function showHud(game) {
+        var parts = [game.healthBar, game.healthBarBG, game.iconP1, game.iconP2, game.scoreText];
+        for (part in parts) {
+            if (part == null) continue;
+            FlxTween.cancelTweensOf(part);
+            part.alpha = 1;
+            part.visible = true;
+        }
+    }
+
+    function front(game, sprite, z) {
+        sprite.cameras = [game.camHUD];
+        sprite.scrollFactor.set(0, 0);
+        sprite.zIndex = z;
+        game.add(sprite);
+        return sprite;
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (!isActive(game)) {
+            if (frame != null && FlxG.cameras.list.indexOf(frame) >= 0) FlxG.cameras.remove(frame);
+            frame = null;
+            lastGame = null;
+            return;
+        }
+        if (game != lastGame) setup(game);
+
+        frame.visible = !(game.isPlayerDying || game.isGameOverState);
+        if (game.isPlayerDying || game.isGameOverState) {
+            fade.visible = false;
+            title.visible = false;
+            return;
+        }
+        if (game.subState != null) return; // paused
+
+        var time:Float = Conductor.instance.songPosition;
+        var beat:Float = time / Conductor.instance.beatLengthMs;
+        var part:Float = beat - Math.floor(beat);
+        var pulse:Float = (1 - part) * (1 - part);
+
+        var drop:Float = -1;
+        var calmFrom:Float = -1;
+        for (e in game.currentChart.events) {
+            if (e.eventKind == 'ModchartBounce' && drop < 0 && Std.string(e.value.value1).toUpperCase() == 'ON') drop = e.time;
+            else if (e.eventKind == 'Cinematics' && drop < 0 && Std.string(e.value.value1) == '1') calmFrom = e.time;
+        }
+        // A retry jumps back in time: forget what already happened.
+        if (time < lastTime - 500) {
+            lastStrike = -1;
+            showHud(game);
+        }
+
+        // Is the black-bar event switched on right now?
+        var wideBars:Bool = false;
+        for (e in game.currentChart.events) {
+            if (e.eventKind == 'Cinematics' && e.time <= time) wideBars = Std.string(e.value.value1) == '1';
+        }
+
+        var calm:Bool = calmFrom >= 0 && time >= calmFrom && time < drop;
+        var basement:Bool = game.currentStage != null && game.currentStage.id == 'the basement';
+
+        // Cold blue upstairs, sick red in the basement.
+        tint.color = basement ? FlxColor.RED : FlxColor.BLUE;
+        tint.alpha = (basement ? 0.07 : 0.05) + pulse * (basement ? 0.07 : 0.03);
+
+        // A heartbeat during the build-up.
+        if (calm) {
+            var beatPair:Float = beat % 2;
+            var thump:Float = Math.max(0, 1 - beatPair * 4) + Math.max(0, 1 - Math.abs(beatPair - 0.4) * 4);
+            vignette.alpha = 0.7 + 0.3 * Math.min(1, thump);
+        } else vignette.alpha = 0.7 + 0.15 * pulse;
+
+        var wanted:Float = wideBars ? (mobile ? 80 : 120) : barSize;
+        bars += (wanted - bars) * Math.min(1, event.elapsed * 8);
+        barTop.y = bars - 400;
+        barBottom.y = FlxG.height - bars;
+
+        for (i in 0...dustCount) {
+            var speck = dust[i];
+            speck.color = basement ? FlxColor.ORANGE : FlxColor.WHITE;
+            speck.alpha = 0.4;
+            speck.y -= (25 + (i % 5) * 12) * event.elapsed;
+            speck.x += Math.sin(beat + i) * 14 * event.elapsed;
+            if (speck.y < -10) {
+                speck.y = FlxG.height + 10;
+                speck.x = FlxG.random.float(0, FlxG.width);
+            }
+        }
+
+        // Fade in from black during the countdown, then the title card.
+        var dark:Float = Math.max(0, Math.min(1, (-1 - beat) / 4));
+        fade.visible = dark > 0;
+        fade.alpha = dark;
+        var card:Float = Math.max(0, Math.min(1, Math.min((beat + 4) * 2, (0.5 - beat) * 2))); // a quick flash of the name
+        title.visible = card > 0;
+        title.alpha = card;
+        // The title bounces in instead of just appearing.
+        var u:Float = Math.max(0, Math.min(1, (beat + 4) / 1.5)) - 1;
+        var pop:Float = 1 + 2.7 * u * u * u + 1.7 * u * u;
+        title.scale.set(pop, pop);
+        title.angle = u * 9 + Math.sin(beat * Math.PI) * 1.5;
+
+        // The drop.
+        if (drop >= 0 && lastTime < drop && time >= drop && time - drop < 500) {
+            game.camGame.shake(mobile ? 0.008 : 0.015, 0.6);
+            game.camHUD.shake(mobile ? 0.003 : 0.008, 0.4);
+            if (Preferences.flashingLights) game.camGame.flash(FlxColor.WHITE, 0.7);
+        }
+
+        // Lightning upstairs every 16 beats.
+        var strike:Int = Std.int(beat / 16);
+        if (!basement && beat > 16 && strike != lastStrike) {
+            lastStrike = strike;
+            game.camGame.shake(0.005, 0.3);
+            if (Preferences.flashingLights) game.camGame.flash(FlxColor.WHITE, 0.3);
+        }
+        lastTime = time;
+    }
+
+    // The neighbor's voice rattles the house.
+    override function onNoteHit(event) {
+        super.onNoteHit(event);
+        var game = PlayState.instance;
+        if (!isActive(game)) return;
+        var neighborNote:Bool = (game.currentVariation == 'neighbor') == (event.note.noteData.data < 4);
+        if (!neighborNote) return;
+        game.camGame.shake(mobile ? 0.0012 : 0.0025, 0.08);
+    }
+}

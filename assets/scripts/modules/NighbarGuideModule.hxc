@@ -1,0 +1,139 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import funkin.util.PlatformUtil;
+import flixel.FlxG;
+import flixel.FlxSprite;
+
+// Phones only: one smooth band of colour showing where each lane normally is,
+// from just before the cross of arrows until the figure 8 ends. Not in FUCK YOU.
+class NighbarGuideModule extends Module {
+    var mobile:Bool = false;
+    var lastGame = null;
+    var spots = null;
+    var lanes = null;
+    var beams = null;
+    var flash = null;
+    var down = null;
+
+    public function new() {
+        super('NighbarGuideModule', 800); // first, so it sees the arrows before they move
+        var host = Std.string(PlatformUtil.detectHostPlatform());
+        mobile = host == 'ANDROID' || host == 'IOS';
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (!mobile || game == null || game.currentSong == null || game.currentSong.id != 'nighbar-get-out') return;
+        if (game.currentChart == null || game.playerStrumline == null) return;
+
+        if (game != lastGame) {
+            lastGame = game;
+            spots = null;
+            lanes = null;
+        }
+
+        var drop:Float = -1;
+        var since:Float = -1;
+        var end:Float = -1;
+        for (e in game.currentChart.events) {
+            if (e.eventKind == 'ModchartBounce') {
+                if (Std.string(e.value.value1).toUpperCase() == 'ON') {
+                    if (drop < 0) drop = e.time;
+                } else if (end < 0) end = e.time;
+            } else if (e.eventKind == 'Cinematics' && drop < 0 && Std.string(e.value.value1) == '1') since = e.time;
+        }
+
+        var time:Float = Conductor.instance.songPosition;
+        var beat:Float = Conductor.instance.beatLengthMs;
+        var strum = game.playerStrumline;
+        var shown:Float = 0;
+        if (since >= 0 && game.currentDifficulty != 'fuckyou' && !game.isPlayerDying && !game.isGameOverState) {
+            // Four beats of warning, one beat to fade out.
+            shown = Math.max(0, Math.min(1, Math.min((time - (since - beat * 4)) / beat, (end + beat - time) / beat)));
+        }
+        if (shown <= 0) {
+            hide();
+            return;
+        }
+
+        // Remember the lanes while the arrows are still at home.
+        if (spots == null) {
+            if (time >= since) return;
+            spots = [];
+            for (i in 0...4) {
+                var arrow = strum.strumlineNotes.members[i];
+                spots.push([arrow.x - arrow.offset.x + arrow.origin.x, arrow.y - arrow.offset.y + arrow.origin.y]);
+            }
+        }
+        if (lanes == null) build(game, strum);
+        for (piece in lanes) {
+            piece.visible = true;
+            piece.alpha = 0.55 * shown;
+        }
+
+        // Light a lane up the moment its arrow is pressed.
+        for (i in 0...4) {
+            var anim:String = strum.strumlineNotes.members[i].getCurrentAnimation();
+            var pressed:Bool = anim != null && (anim.indexOf('press') == 0 || anim.indexOf('confirm') == 0);
+            if (pressed && !down[i]) flash[i] = 1;
+            down[i] = pressed;
+            flash[i] = Math.max(pressed ? 0.45 : 0, flash[i] - event.elapsed * 4);
+            beams[i].visible = flash[i] > 0.01;
+            beams[i].alpha = Math.min(1, flash[i]) * shown;
+        }
+    }
+
+    // One strip of the gradient, stretched to cover left..right.
+    function strip(game, strum, name, left, right) {
+        var piece = new FlxSprite(0, 0);
+        piece.loadGraphic(Paths.image(name));
+        piece.scale.set((right - left) / piece.frameWidth, FlxG.height / piece.frameHeight);
+        piece.updateHitbox();
+        piece.x = left;
+        piece.flipY = !strum.isDownscroll;
+        piece.cameras = [game.camHUD];
+        piece.scrollFactor.set(0, 0);
+        game.insert(game.members.indexOf(strum), piece); // behind the arrows
+        return piece;
+    }
+
+    // Built from where each arrow really is: phones leave a wide gap in the middle.
+    function build(game, strum) {
+        var skin:String = game.currentVariation == 'neighbor' ? 'nighbar_lane_neighbor_' : 'nighbar_lane_fnf_';
+        var edge:Float = (spots[1][0] - spots[0][0]) * 0.45;
+        lanes = [strip(game, strum, skin + 'l', spots[0][0] - edge, spots[0][0])];
+        for (i in 0...3) lanes.push(strip(game, strum, skin + i, spots[i][0], spots[i + 1][0]));
+        lanes.push(strip(game, strum, skin + 'r', spots[3][0], spots[3][0] + edge));
+
+        beams = [];
+        flash = [0.0, 0.0, 0.0, 0.0];
+        down = [false, false, false, false];
+        for (i in 0...4) {
+            var beam = strip(game, strum, 'nighbar_beam', spots[i][0] - edge, spots[i][0] + edge);
+            beam.color = colour(game, i);
+            beam.visible = false;
+            beams.push(beam);
+        }
+    }
+
+    function colour(game, lane) {
+        if (game.currentVariation == 'neighbor') {
+            if (lane == 0) return 0xFF6060;
+            if (lane == 1) return 0xFFF060;
+            if (lane == 2) return 0x70E0FF;
+            return 0x80FF90;
+        }
+        if (lane == 0) return 0xFF80D0;
+        if (lane == 1) return 0x70F4FF;
+        if (lane == 2) return 0x70FF60;
+        return 0xFF7078;
+    }
+
+    function hide() {
+        if (lanes == null) return;
+        for (piece in lanes) piece.visible = false;
+        for (beam in beams) beam.visible = false;
+    }
+}

@@ -1,0 +1,267 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import funkin.Preferences;
+import funkin.util.PlatformUtil;
+import flixel.FlxG;
+
+// Screen tilt all song; figure 8s and spinning arrows in the ModchartBounce section.
+class Figure8Module extends Module {
+    var width:Float = 190;        // each figure 8's reach left and right
+    var height:Float = 100;       // reach up and down
+    var beatsPerLoop:Float = 4;   // lower = faster
+    var spacing:Float = 120;      // gap between arrows in the line
+    var tilt:Float = 2;           // screen tilt in degrees
+    var spinSpeed:Float = 180;    // arrow spin in degrees per beat
+
+    var opponentSize:Float = 1;
+    var mobile:Bool = false;
+    var pinned:Bool = false;
+
+    var lastGame = null;
+    var homes = null;
+    var splashes = null;
+    var moving:Bool = false;
+    var path = null;
+    var pathLength:Float = 0;
+
+    public function new() {
+        super('Figure8Module');
+        var host = Std.string(PlatformUtil.detectHostPlatform());
+        mobile = host == 'ANDROID' || host == 'IOS';
+        if (mobile) {
+            // Phones: a longer, slower loop and gentler motion.
+            width = 270;
+            height = 90;
+            beatsPerLoop = 8;
+            spacing = 170;
+            tilt = 1;
+            spinSpeed = 90;
+            opponentSize = 0.3; // the opponent's arrows are tiny on phones
+        }
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+
+        var game = PlayState.instance;
+        if (game == null || game.currentSong == null || game.currentSong.id != 'nighbar-get-out') return;
+        if (game.currentChart == null || game.playerStrumline == null || game.opponentStrumline == null) return;
+
+        if (path == null) buildPath();
+
+        if (game != lastGame) {
+            lastGame = game;
+            homes = null;
+            moving = false;
+            pinned = false;
+        }
+
+        // Keep the death screen level.
+        if (game.isPlayerDying || game.isGameOverState) {
+            game.camGame.angle = 0;
+            game.camHUD.angle = 0;
+            return;
+        }
+
+        var time:Float = Conductor.instance.songPosition;
+        var beat:Float = time / Conductor.instance.beatLengthMs;
+
+        // Read the section times from the chart's own events.
+        var start:Float = -1;
+        var end:Float = -1;
+        var drop:Float = -1;
+        var calmFrom:Float = -1;
+        for (e in game.currentChart.events) {
+            if (e.eventKind == 'ModchartBounce') {
+                var on:Bool = Std.string(e.value.value1).toUpperCase() == 'ON';
+                if (on && drop < 0) drop = e.time;
+                if (e.time <= time) start = on ? e.time : -1;
+                else if (!on && end < 0) end = e.time;
+            } else if (e.eventKind == 'Cinematics' && drop < 0 && Std.string(e.value.value1) == '1') {
+                calmFrom = e.time;
+            }
+        }
+
+        // Snap the screen to one side on each beat, then ease back.
+        // It holds still while the black bars are up before the drop.
+        var calm:Bool = calmFrom >= 0 && time >= calmFrom && time < drop;
+        var whole:Int = Std.int(Math.floor(beat));
+        var part:Float = beat - whole;
+        var side:Int = whole % 2 == 0 ? 1 : -1;
+        var turn:Float = (time < 0 || calm) ? 0 : side * tilt * (1 - part) * (1 - part);
+        game.camGame.angle = turn;
+        game.camHUD.angle = turn;
+
+        var strums = [game.playerStrumline, game.opponentStrumline];
+
+        if (start < 0) {
+            if (moving) {
+                restore(strums);
+                pinTouch(game, false);
+            }
+            return;
+        }
+
+        if (homes == null) {
+            homes = [];
+            for (strum in strums) {
+                var list = [];
+                for (i in 0...4) {
+                    var arrow = strum.strumlineNotes.members[i];
+                    list.push([arrow.x - strum.x, arrow.y - strum.y]);
+                }
+                homes.push(list);
+            }
+        }
+
+        // Do this while the arrows are still at home.
+        pinTouch(game, true);
+
+        if (!moving) {
+            // Splashes would stay behind, so switch them off for this part.
+            splashes = [strums[0].showNotesplash, strums[1].showNotesplash];
+            strums[0].showNotesplash = false;
+            strums[1].showNotesplash = false;
+            moving = true;
+        }
+
+        // Ease in and out over one second.
+        var strength:Float = Math.min(1, (time - start) / 1000);
+        if (end >= 0) strength = Math.min(strength, (end - time) / 1000);
+        strength = strength * strength * (3 - 2 * strength);
+
+        var head:Float = beat / beatsPerLoop * pathLength;
+
+        // Arrows start spinning halfway through.
+        var spinning:Bool = end >= 0 && time >= (start + end) / 2;
+        var spin:Float = beat * spinSpeed;
+
+        for (s in 0...2) {
+            var strum = strums[s];
+            var dx = [];
+            var dy = [];
+            var size:Float = s == 1 ? opponentSize : 1;
+            var centerX:Float = strum.x + (homes[s][0][0] + homes[s][3][0]) / 2;
+            var topY:Float = strum.y + homes[s][0][1];
+            // Always loop toward the middle of the screen.
+            var centerY:Float = topY + (topY < FlxG.height / 2 ? height : -height) * size;
+
+            for (i in 0...4) {
+                var point = pointAt(head - (3 - i) * spacing);
+                var homeX:Float = strum.x + homes[s][i][0];
+                var homeY:Float = strum.y + homes[s][i][1];
+                dx.push((centerX + point[0] * size - homeX) * strength);
+                dy.push((centerY + point[1] * size - homeY) * strength);
+
+                var arrow = strum.strumlineNotes.members[i];
+                arrow.x = homeX + dx[i];
+                arrow.y = homeY + dy[i];
+                arrow.angle = spinning ? spin + i * 135 : 0;
+            }
+
+            // The game resets note Y every frame, but not X.
+            for (note in strum.notes.members) {
+                if (note == null || !note.alive) continue;
+                var lane:Int = Std.int(note.direction % 4);
+                note.x = strum.x + strum.getXPos(lane) - (note.width - 104) / 2 - 2 + dx[lane];
+                note.y += dy[lane];
+                // A different starting angle per note, so the shape tells you nothing.
+                note.angle = spinning ? spin + (note.strumTime * 0.7) % 360 : 0;
+            }
+
+            for (hold in strum.holdNotes.members) {
+                if (hold == null || !hold.alive) continue;
+                var lane:Int = Std.int(hold.noteDirection % 4);
+                hold.x = strum.x + strum.getXPos(lane) + 52 - hold.width / 2 + dx[lane];
+                hold.y += dy[lane];
+            }
+        }
+    }
+
+    override function onGameOver(event) {
+        super.onGameOver(event);
+        var game = PlayState.instance;
+        if (game != null && game.currentSong != null && game.currentSong.id == 'nighbar-get-out') {
+            game.camGame.angle = 0;
+            game.camHUD.angle = 0;
+        }
+    }
+
+    // Phone "Arrows" controls follow the arrows. Hold the touch zones still
+    // while the arrows fly around, so you tap the same four spots as usual.
+    function pinTouch(game, pin) {
+        if (!mobile || pin == pinned) return;
+        if (Std.string(Preferences.controlsScheme) != 'Arrows' || game.hitbox == null) return;
+        for (i in 0...4) {
+            var zone = game.hitbox.getFirstHintByDirection(i);
+            if (zone != null) zone.follow(pin ? null : game.playerStrumline.strumlineNotes.members[i]);
+        }
+        pinned = pin;
+    }
+
+    // Builds the figure 8 as evenly spaced points, so the arrows never bunch up.
+    function buildPath() {
+        var fine = [];
+        var total:Float = 0;
+        var lastX:Float = 0;
+        var lastY:Float = 0;
+        for (n in 0...721) {
+            var a:Float = n / 720 * Math.PI * 2;
+            var x:Float = Math.sin(a) * width;
+            var y:Float = Math.sin(a * 2) * height;
+            if (n > 0) total += Math.sqrt((x - lastX) * (x - lastX) + (y - lastY) * (y - lastY));
+            fine.push([x, y, total]);
+            lastX = x;
+            lastY = y;
+        }
+        path = [];
+        var j:Int = 0;
+        for (n in 0...360) {
+            var want:Float = n / 360 * total;
+            while (fine[j + 1][2] < want) j++;
+            path.push(fine[j]);
+        }
+        pathLength = total;
+    }
+
+    function pointAt(distance:Float) {
+        var wrapped:Float = distance % pathLength;
+        if (wrapped < 0) wrapped += pathLength;
+        var index:Float = wrapped / pathLength * 360;
+        var n:Int = Std.int(index) % 360;
+        var a = path[n];
+        var b = path[(n + 1) % 360];
+        var t:Float = index - Std.int(index);
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
+
+    function restore(strums) {
+        for (s in 0...2) {
+            var strum = strums[s];
+            strum.showNotesplash = splashes[s];
+
+            for (i in 0...4) {
+                var arrow = strum.strumlineNotes.members[i];
+                arrow.x = strum.x + homes[s][i][0];
+                arrow.y = strum.y + homes[s][i][1];
+                arrow.angle = 0;
+            }
+
+            for (note in strum.notes.members) {
+                if (note == null) continue;
+                note.angle = 0;
+                if (!note.alive) continue;
+                var lane:Int = Std.int(note.direction % 4);
+                note.x = strum.x + strum.getXPos(lane) - (note.width - 104) / 2 - 2;
+            }
+
+            for (hold in strum.holdNotes.members) {
+                if (hold == null || !hold.alive) continue;
+                var lane:Int = Std.int(hold.noteDirection % 4);
+                hold.x = strum.x + strum.getXPos(lane) + 52 - hold.width / 2;
+            }
+        }
+        moving = false;
+    }
+}

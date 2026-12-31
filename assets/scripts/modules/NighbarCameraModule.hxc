@@ -1,0 +1,114 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import funkin.util.PlatformUtil;
+import flixel.FlxG;
+
+// The camera work: an opening pull-back, leaning with whoever sings, push-ins,
+// a slow creeping zoom before the drop, a punch on it, and a long last pull-out.
+class NighbarCameraModule extends Module {
+    var strength:Float = 1;   // turn down if it's too much
+    var leanX:Float = 0;
+    var leanY:Float = 0;
+    var goX:Float = 0;
+    var goY:Float = 0;
+    var held:Float = 0;
+
+    public function new() {
+        super('NighbarCameraModule', 2950); // after the tilt has been set
+        var host = Std.string(PlatformUtil.detectHostPlatform());
+        if (host == 'ANDROID' || host == 'IOS') strength = 0.7;
+    }
+
+    function isOurs(game) {
+        return game != null && game.currentSong != null && game.currentSong.id == 'nighbar-get-out'
+            && game.currentChart != null;
+    }
+
+    function smooth(t) {
+        var k:Float = Math.max(0, Math.min(1, t));
+        return k * k * (3 - 2 * k);
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (!isOurs(game)) return;
+        if (game.isPlayerDying || game.isGameOverState) {
+            FlxG.camera.targetOffset.set(0, 0);
+            return;
+        }
+        if (game.subState != null) return; // paused
+
+        var time:Float = Conductor.instance.songPosition;
+        var length:Float = Conductor.instance.beatLengthMs;
+        var beat:Float = time / length;
+        var part:Float = beat - Math.floor(beat);
+
+        var drop:Float = -1;
+        var since:Float = -1;
+        var end:Float = -1;
+        for (e in game.currentChart.events) {
+            if (e.eventKind == 'ModchartBounce') {
+                if (Std.string(e.value.value1).toUpperCase() == 'ON') {
+                    if (drop < 0) drop = e.time;
+                } else if (end < 0) end = e.time;
+            } else if (e.eventKind == 'Cinematics' && drop < 0 && Std.string(e.value.value1) == '1') since = e.time;
+        }
+
+        var zoom:Float = 0.012 * Math.pow(1 - part, 3); // a soft bop
+        var tilt:Float = 0;
+        var x:Float = Math.sin(beat * Math.PI / 16) * 18; // slow handheld drift
+        var y:Float = Math.cos(beat * Math.PI / 8) * 9;
+
+        // Opening shot: close on the neighbor, pulling back.
+        var opening:Float = 1 - smooth((beat + 5) / 13);
+        zoom += 0.32 * opening;
+        x += (game.currentVariation == 'neighbor' ? 190 : -190) * opening;
+
+        // A push-in over the last bar of every eight.
+        var bar:Float = beat % 32;
+        if (beat > 32 && bar > 28) zoom += 0.09 * Math.sin(Math.PI * (bar - 28) / 4);
+
+        if (since >= 0 && time >= since && time < drop) {
+            var p:Float = (time - since) / (drop - since);
+            zoom += 0.22 * p * p;
+            tilt = 1.6 * Math.sin(p * Math.PI * 2) * p;
+        }
+        if (drop >= 0 && time >= drop) {
+            zoom += 0.24 * Math.exp(-(time - drop) / 300);
+            if (time < end) zoom += 0.035 * Math.sin(beat * Math.PI / 4);
+        }
+
+        // Pull away over the last eight beats.
+        var total:Float = FlxG.sound.music != null ? FlxG.sound.music.length : 0;
+        if (total > 0) zoom -= 0.13 * smooth((time - (total - length * 8)) / (length * 8));
+
+        // Lean towards the arrow that was just sung.
+        held -= event.elapsed;
+        if (held <= 0) {
+            goX = 0;
+            goY = 0;
+        }
+        var ease:Float = 1 - Math.exp(-event.elapsed * 7);
+        leanX += (goX - leanX) * ease;
+        leanY += (goY - leanY) * ease;
+
+        // The game eases this back towards 1 just before using it, so set it fresh each frame.
+        game.cameraBopMultiplier = 1 + zoom * strength;
+        FlxG.camera.targetOffset.set((x + leanX) * strength, (y + leanY) * strength);
+
+        var flat:Float = game.camHUD.angle;
+        if (flat > 90) flat -= 180;
+        FlxG.camera.angle = flat + tilt * strength;
+    }
+
+    override function onNoteHit(event) {
+        super.onNoteHit(event);
+        if (!isOurs(PlayState.instance)) return;
+        var lane:Int = event.note.noteData.data % 4;
+        goX = lane == 0 ? -34 : (lane == 3 ? 34 : 0);
+        goY = lane == 1 ? 24 : (lane == 2 ? -24 : 0);
+        held = 0.6;
+    }
+}

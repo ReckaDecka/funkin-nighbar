@@ -1,0 +1,50 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import flixel.addons.display.FlxRuntimeShader;
+
+// The neighbor's arrows in Hello Neighbor key colours, whichever side he's on.
+class NighbarColorModule extends Module {
+    // Left red, down yellow, up blue, right green.
+    var hues = [0.0, 0.155, 0.53, 0.34];
+    var names = ['LEFT', 'DOWN', 'UP', 'RIGHT'];
+    var shaders = null;
+
+    public function new() {
+        super('NighbarColorModule', 2600);
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (game == null || game.currentSong == null || game.currentSong.id != 'nighbar-get-out') return;
+        var strum = game.currentVariation == 'neighbor' ? game.playerStrumline : game.opponentStrumline;
+        if (strum == null) return;
+
+        if (shaders == null) {
+            var code = Assets.getText(Paths.frag('nighbar_recolor'));
+            shaders = [];
+            for (hue in hues) {
+                var shader = new FlxRuntimeShader(code);
+                shader.setFloat('_hue', hue);
+                shaders.push(shader);
+            }
+        }
+
+        for (i in 0...4) strum.strumlineNotes.members[i].shader = shaders[i];
+        for (note in strum.notes.members) {
+            if (note != null && note.alive) note.shader = shaders[Std.int(note.direction % 4)];
+        }
+        for (hold in strum.holdNotes.members) {
+            if (hold != null && hold.alive) hold.shader = shaders[Std.int(hold.noteDirection % 4)];
+        }
+        for (cover in strum.noteHoldCovers.members) {
+            if (cover != null && cover.alive && cover.holdNote != null) cover.glow.shader = shaders[Std.int(cover.holdNote.noteDirection % 4)];
+        }
+        for (splash in strum.noteSplashes.members) {
+            if (splash == null || !splash.alive || splash.animation.curAnim == null) continue;
+            for (i in 0...4) {
+                if (splash.animation.curAnim.name.indexOf('splash' + names[i]) == 0) splash.shader = shaders[i];
+            }
+        }
+    }
+}

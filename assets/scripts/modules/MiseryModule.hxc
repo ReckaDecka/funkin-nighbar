@@ -1,0 +1,439 @@
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.Conductor;
+import funkin.Preferences;
+import funkin.util.PlatformUtil;
+import flixel.FlxG;
+import flixel.FlxSprite;
+import flixel.text.FlxText;
+import flixel.util.FlxColor;
+
+// Only runs on the "fuckyou" difficulty.
+class MiseryModule extends Module {
+    var slotBeats:Int = 12;           // a new curse every this many beats
+    var breather:Int = 2;             // beats off at the end of each one
+    var doubleFrom:Int = 14;          // from this curse on, two at once
+    var drainPerSecond:Float = 0.03;  // health runs from 0 to 2
+    var drainFloor:Float = 0.4;       // the drain alone never goes below this
+    var mobile:Bool = false;
+
+    var strumCurses = ['SIDE SWAP', 'EARTHQUAKE', 'WOBBLY', 'LANE SHUFFLE', 'GHOST NOTES',
+        'LANE WAVE', 'SNAKE NOTES', 'SPIN CYCLE', 'BLINK'];
+    var screenCurses = ['UPSIDE DOWN', 'LIGHTS OUT', 'NOSY NEIGHBOR', 'ERROR SPAM', 'BLINDS',
+        'FLASHLIGHT', 'PAINT SPLATS', 'DOORS', 'DRIFT', 'TINY SCREEN', 'STATIC', 'FLASHBANG', 'HEALTH THIEF'];
+    var errors = ['skill_issue(): invalid access to field talent', 'The neighbor is inside your PC.',
+        'Error 404: hands not found.', 'Have you tried being good?'];
+
+    var lastGame = null;
+    var base = null;
+    var hud = null;
+    var laneX = null;
+    var laneY = null;
+    var order = null;
+    var slot:Int = -1;
+    var strumPick = '';
+    var screenPick = '';
+    var applied = '';
+    var current = '';
+    var drifting:Bool = false;
+
+    var dark = null;
+    var blinds = null;
+    var faces = null;
+    var boxes = null;
+    var texts = null;
+    var jumpscare = null;
+    var torch = null;
+    var splats = null;
+    var doors = null;
+    var noise = null;
+    var bang = null;
+    var scare:Float = 0;
+    var cooldown:Float = 0;
+
+    public function new() {
+        super('MiseryModule', 2000); // runs after the other two
+        var host = Std.string(PlatformUtil.detectHostPlatform());
+        mobile = host == 'ANDROID' || host == 'IOS';
+        if (mobile) {
+            // Kinder on phones: one curse at a time, and nothing that moves
+            // the screen away from the touch zones.
+            breather = 4;
+            doubleFrom = 9999;
+            drainPerSecond = 0.015;
+            drainFloor = 0.7;
+            strumCurses = ['EARTHQUAKE', 'WOBBLY', 'GHOST NOTES', 'LANE WAVE', 'SPIN CYCLE', 'BLINK'];
+            screenCurses = ['LIGHTS OUT', 'NOSY NEIGHBOR', 'ERROR SPAM', 'FLASHLIGHT', 'PAINT SPLATS',
+                'STATIC', 'FLASHBANG', 'HEALTH THIEF'];
+        }
+    }
+
+    function isActive(game) {
+        return game != null && game.currentSong != null && game.currentSong.id == 'nighbar-get-out'
+            && game.currentDifficulty == 'fuckyou' && game.currentChart != null
+            && game.playerStrumline != null && game.opponentStrumline != null;
+    }
+
+    override function onUpdate(event) {
+        super.onUpdate(event);
+        var game = PlayState.instance;
+        if (!isActive(game)) return;
+        if (game != lastGame) setup(game);
+
+        var time:Float = Conductor.instance.songPosition;
+        var beat:Float = time / Conductor.instance.beatLengthMs;
+
+        if (game.isPlayerDying || game.isGameOverState || beat < 0) {
+            clearAll(game);
+            return;
+        }
+        if (game.subState != null) return; // paused
+
+        cooldown -= event.elapsed;
+        scare = Math.max(0, scare - event.elapsed * 2);
+        jumpscare.visible = scare > 0;
+        jumpscare.alpha = scare * (mobile ? 0.45 : 0.75);
+
+        // Remember where everything lives, once the countdown is over.
+        if (base == null && beat >= 8) {
+            var p = game.playerStrumline;
+            var o = game.opponentStrumline;
+            base = [[p.x, p.y], [o.x, o.y]];
+            hud = [game.camHUD.x, game.camHUD.y];
+            laneX = [];
+            laneY = [];
+            for (i in 0...4) {
+                laneX.push(p.strumlineNotes.members[i].x - p.x);
+                laneY.push(p.strumlineNotes.members[i].y - p.y);
+            }
+        }
+        if (beat < 16 || base == null) return;
+
+        if (game.health > drainFloor) game.health = Math.max(drainFloor, game.health - drainPerSecond * event.elapsed);
+
+        var now:Int = Std.int((beat - 16) / slotBeats);
+        if (now != slot) {
+            slot = now;
+            strumPick = pick(strumCurses, strumPick);
+            screenPick = pick(screenCurses, screenPick);
+            if (slot < doubleFrom) {
+                if (FlxG.random.bool(50)) strumPick = '';
+                else screenPick = '';
+            }
+        }
+        var into:Float = beat - 16 - slot * slotBeats;
+        var on:Bool = into < slotBeats - breather;
+
+        // Leave the build-up alone, and keep the strumlines free for the figure 8.
+        var calmFrom:Float = -1;
+        var drop:Float = -1;
+        var end:Float = -1;
+        for (e in game.currentChart.events) {
+            if (e.eventKind == 'ModchartBounce') {
+                if (Std.string(e.value.value1).toUpperCase() == 'ON') {
+                    if (drop < 0) drop = e.time;
+                } else if (end < 0) end = e.time;
+            } else if (e.eventKind == 'Cinematics' && drop < 0 && Std.string(e.value.value1) == '1') {
+                calmFrom = e.time;
+            }
+        }
+        var calm:Bool = calmFrom >= 0 && time >= calmFrom && time < drop;
+        var figure8:Bool = drop >= 0 && time >= drop && time < end + 2000;
+
+        var strumNow = (on && !calm && !figure8) ? strumPick : '';
+        var screenNow = (on && !calm) ? screenPick : '';
+        if (figure8 && screenNow == 'UPSIDE DOWN') screenNow = 'NOSY NEIGHBOR';
+        if (figure8 && screenNow == 'DRIFT') screenNow = 'STATIC';
+        current = screenNow;
+
+        curseStrums(game, strumNow, beat);
+        curseScreen(game, screenNow, beat);
+    }
+
+    function curseStrums(game, curse, beat) {
+        var p = game.playerStrumline;
+        var o = game.opponentStrumline;
+
+        if (curse != applied) {
+            if (applied != '') resetStrums(game);
+            applied = curse;
+            if (curse == 'LANE SHUFFLE') {
+                order = [1, 2, 3, 0];
+                if (FlxG.random.bool(50)) order = [3, 2, 1, 0];
+            }
+        }
+        if (applied == '') return;
+
+        if (applied == 'SIDE SWAP') {
+            p.x = base[1][0];
+            o.x = base[0][0];
+        } else if (applied == 'EARTHQUAKE') {
+            var shake:Float = mobile ? 5 : 9;
+            p.x = base[0][0] + FlxG.random.float(-shake, shake);
+            p.y = base[0][1] + FlxG.random.float(-shake, shake);
+            o.x = base[1][0] + FlxG.random.float(-shake, shake);
+            o.y = base[1][1] + FlxG.random.float(-shake, shake);
+        } else if (applied == 'WOBBLY') {
+            var hop:Float = Math.abs(Math.sin(beat * Math.PI)) * (p.isDownscroll ? -40 : 40);
+            p.x = base[0][0] + Math.sin(beat * Math.PI / 2) * 45;
+            o.x = base[1][0] - Math.sin(beat * Math.PI / 2) * 45;
+            p.y = base[0][1] + hop;
+            o.y = base[1][1] + hop;
+        }
+
+        for (i in 0...4) {
+            var arrow = p.strumlineNotes.members[i];
+            if (applied == 'LANE SHUFFLE') arrow.x = p.x + laneX[order[i]];
+            else if (applied == 'LANE WAVE') arrow.y = p.y + laneY[i] + Math.sin(beat * Math.PI + i * 1.5) * 28;
+            else if (applied == 'SPIN CYCLE') arrow.angle = beat * 180 + i * 135;
+            else if (applied == 'BLINK') arrow.alpha = (Std.int(beat * 2) + i) % 2 == 0 ? 1 : 0.08;
+        }
+
+        for (note in p.notes.members) {
+            if (note == null || !note.alive) continue;
+            var lane:Int = Std.int(note.direction % 4);
+            var home:Float = p.x + p.getXPos(lane) - (note.width - 104) / 2 - 2;
+            var away:Float = Math.abs(note.y - p.y);
+            if (applied == 'LANE SHUFFLE') note.x = home + laneX[order[lane]] - laneX[lane];
+            else if (applied == 'SNAKE NOTES') note.x = home + Math.sin(away * 0.02 + beat * 2) * 55 * Math.min(1, away / 200);
+            else if (applied == 'LANE WAVE') note.y += Math.sin(beat * Math.PI + lane * 1.5) * 28;
+            else if (applied == 'SPIN CYCLE') note.angle = beat * 180 + note.strumTime % 360;
+            else if (applied == 'GHOST NOTES') note.alpha = Math.max(0, Math.min(1, (away - 130) / 150));
+        }
+
+        for (hold in p.holdNotes.members) {
+            if (hold == null || !hold.alive) continue;
+            var lane:Int = Std.int(hold.noteDirection % 4);
+            if (applied == 'LANE SHUFFLE') hold.x = p.x + p.getXPos(lane) + 52 - hold.width / 2 + laneX[order[lane]] - laneX[lane];
+            else if (applied == 'LANE WAVE') hold.y += Math.sin(beat * Math.PI + lane * 1.5) * 28;
+        }
+    }
+
+    function resetStrums(game) {
+        var p = game.playerStrumline;
+        var o = game.opponentStrumline;
+        p.x = base[0][0];
+        p.y = base[0][1];
+        o.x = base[1][0];
+        o.y = base[1][1];
+        for (i in 0...4) {
+            var arrow = p.strumlineNotes.members[i];
+            arrow.x = p.x + laneX[i];
+            arrow.y = p.y + laneY[i];
+            arrow.angle = 0;
+            arrow.alpha = 1;
+        }
+        for (note in p.notes.members) {
+            if (note == null) continue;
+            note.alpha = 1;
+            note.angle = 0;
+            if (!note.alive) continue;
+            var lane:Int = Std.int(note.direction % 4);
+            note.x = p.x + p.getXPos(lane) - (note.width - 104) / 2 - 2;
+        }
+        for (hold in p.holdNotes.members) {
+            if (hold == null || !hold.alive) continue;
+            var lane:Int = Std.int(hold.noteDirection % 4);
+            hold.x = p.x + p.getXPos(lane) + 52 - hold.width / 2;
+        }
+    }
+
+    function curseScreen(game, curse, beat) {
+        var part:Float = beat - Math.floor(beat);
+        var w:Float = FlxG.width;
+        var h:Float = FlxG.height;
+
+        // Figure8Module sets the tilt first, so this can't pile up.
+        if (curse == 'UPSIDE DOWN') game.camHUD.angle = 180 + game.camGame.angle;
+
+        if (curse == 'DRIFT') {
+            drifting = true;
+            game.camHUD.x = hud[0] + Math.sin(beat * 0.8) * 110;
+            game.camHUD.y = hud[1] + Math.cos(beat * 1.1) * 45;
+        } else if (drifting) stopDrift(game);
+
+        // The game eases the zoom back by itself afterwards.
+        if (curse == 'TINY SCREEN') game.camHUD.zoom = 0.65;
+
+        dark.visible = curse == 'LIGHTS OUT';
+        // With flashing lights turned off it just stays dim.
+        dark.alpha = Preferences.flashingLights ? (part < 0.3 ? 0.35 : (mobile ? 0.82 : 0.93)) : 0.75;
+
+        torch.visible = curse == 'FLASHLIGHT';
+        torch.x = w / 2 - w + Math.sin(beat * 0.7) * w * 0.3;
+        torch.y = h / 2 - h + Math.sin(beat * 1.3) * h * 0.3;
+
+        for (i in 0...3) {
+            blinds[i].visible = curse == 'BLINDS';
+            blinds[i].y = (beat * 90 + i * 260) % (h + 80) - 80;
+
+            var face = faces[i];
+            face.visible = curse == 'NOSY NEIGHBOR' && !(mobile && i == 2);
+            face.x = w / 2 - 75 + Math.sin(beat * 0.4 + i * 2.1) * w * 0.39;
+            face.y = h / 2 - 75 + Math.cos(beat * 0.63 + i * 1.7) * h * 0.3;
+            face.angle = Math.sin(beat + i) * 25;
+        }
+
+        var into:Float = beat - 16 - slot * slotBeats;
+        for (i in 0...4) {
+            var show:Bool = curse == 'ERROR SPAM' && into >= i;
+            if (show && !boxes[i].visible) {
+                boxes[i].x = FlxG.random.float(30, w - 490);
+                boxes[i].y = FlxG.random.float(60, h - 200);
+                texts[i].x = boxes[i].x + 15;
+                texts[i].y = boxes[i].y + 15;
+            }
+            boxes[i].visible = show;
+            texts[i].visible = show;
+        }
+
+        for (i in 0...5) {
+            var show:Bool = curse == 'PAINT SPLATS' && into >= i && !(mobile && i > 2);
+            if (show && !splats[i].visible) {
+                splats[i].x = FlxG.random.float(0, w - 300);
+                splats[i].y = FlxG.random.float(0, h - 300);
+                splats[i].angle = FlxG.random.float(0, 360);
+            }
+            splats[i].visible = show;
+        }
+
+        // Doors slam shut from both sides, then creep open.
+        var shut:Float = Math.abs(Math.sin(beat * Math.PI / 4));
+        for (i in 0...2) doors[i].visible = curse == 'DOORS';
+        doors[0].x = -w / 2 + shut * w * 0.3;
+        doors[1].x = w - shut * w * 0.3;
+
+        for (i in 0...14) {
+            var line = noise[i];
+            line.visible = curse == 'STATIC' && !(mobile && i > 7);
+            if (line.visible) {
+                var step:Int = Std.int(beat * (Preferences.flashingLights ? 4 : 1));
+                line.x = (step * 137 + i * 311) % w - 150;
+                line.y = (step * 89 + i * 53) % h;
+            }
+        }
+
+        bang.visible = curse == 'FLASHBANG';
+        bang.alpha = Math.max(0, 1 - (beat % 4)) * (Preferences.flashingLights ? 0.85 : 0.25);
+    }
+
+    function stopDrift(game) {
+        drifting = false;
+        game.camHUD.x = hud[0];
+        game.camHUD.y = hud[1];
+    }
+
+    function place(game, sprite, z) {
+        sprite.cameras = [game.camHUD];
+        sprite.scrollFactor.set(0, 0);
+        sprite.zIndex = z;
+        sprite.visible = false;
+        game.add(sprite);
+        return sprite;
+    }
+
+    function neighborFace(game, size, z) {
+        var face = new FlxSprite(0, 0);
+        face.loadGraphic(Paths.image('icons/icon-neighbor'), true, 150, 150);
+        face.scale.set(size, size);
+        return place(game, face, z);
+    }
+
+    function setup(game) {
+        lastGame = game;
+        base = null;
+        applied = '';
+        current = '';
+        drifting = false;
+        slot = -1;
+        scare = 0;
+        cooldown = 0;
+        var w:Int = FlxG.width;
+        var h:Int = FlxG.height;
+
+        dark = place(game, new FlxSprite(-w, -h).makeGraphic(w * 3, h * 3, FlxColor.BLACK), 9000);
+
+        var light = new FlxSprite(0, 0);
+        light.loadGraphic(Paths.image('nighbar_flashlight'));
+        light.setGraphicSize(w * 2, h * 2);
+        light.updateHitbox();
+        torch = place(game, light, 9000);
+
+        blinds = [];
+        faces = [];
+        boxes = [];
+        texts = [];
+        splats = [];
+        doors = [];
+        noise = [];
+        for (i in 0...3) {
+            blinds.push(place(game, new FlxSprite(-w, 0).makeGraphic(w * 3, 75, FlxColor.BLACK), 9001));
+            faces.push(neighborFace(game, 2, 9002));
+        }
+        for (i in 0...4) {
+            boxes.push(place(game, new FlxSprite(0, 0).makeGraphic(460, 130, FlxColor.WHITE), 9003));
+            var text = new FlxText(0, 0, 430, 'Totally Real Error\n\n' + errors[i], 20);
+            text.setFormat(Paths.font('vcr.ttf'), 22, 0xFF000000, 'left');
+            texts.push(place(game, text, 9003));
+        }
+        for (i in 0...5) {
+            var splat = new FlxSprite(0, 0);
+            splat.loadGraphic(Paths.image('nighbar_splat'));
+            splats.push(place(game, splat, 9002));
+        }
+        for (i in 0...2) doors.push(place(game, new FlxSprite(0, -200).makeGraphic(Std.int(w / 2), h + 400, FlxColor.BLACK), 9001));
+        for (i in 0...14) {
+            var line = new FlxSprite(0, 0).makeGraphic(300 + (i % 4) * 160, 3 + (i % 3) * 4, FlxColor.WHITE);
+            line.alpha = 0.55;
+            noise.push(place(game, line, 9003));
+        }
+        bang = place(game, new FlxSprite(-w, -h).makeGraphic(w * 3, h * 3, FlxColor.WHITE), 9003);
+        jumpscare = neighborFace(game, 5, 9004);
+        jumpscare.x = w / 2 - 75;
+        jumpscare.y = h / 2 - 75;
+    }
+
+    function clearAll(game) {
+        if (applied != '') resetStrums(game);
+        applied = '';
+        current = '';
+        if (drifting) stopDrift(game);
+        slot = -1;
+        scare = 0;
+        dark.visible = false;
+        torch.visible = false;
+        bang.visible = false;
+        jumpscare.visible = false;
+        for (sprite in blinds) sprite.visible = false;
+        for (sprite in faces) sprite.visible = false;
+        for (sprite in boxes) sprite.visible = false;
+        for (sprite in texts) sprite.visible = false;
+        for (sprite in splats) sprite.visible = false;
+        for (sprite in doors) sprite.visible = false;
+        for (sprite in noise) sprite.visible = false;
+    }
+
+    function pick(list, last) {
+        var choice = list[FlxG.random.int(0, list.length - 1)];
+        while (choice == last) choice = list[FlxG.random.int(0, list.length - 1)];
+        return choice;
+    }
+
+    override function onNoteHit(event) {
+        super.onNoteHit(event);
+        var game = PlayState.instance;
+        if (!isActive(game) || game != lastGame || current != 'HEALTH THIEF') return;
+        if (event.note.noteData.data >= 4 && game.health > drainFloor) game.health = game.health - 0.02;
+    }
+
+    override function onNoteMiss(event) {
+        super.onNoteMiss(event);
+        var game = PlayState.instance;
+        if (!isActive(game) || game != lastGame) return;
+        game.health = game.health - (mobile ? 0.01 : 0.03);
+        if (cooldown <= 0) {
+            scare = 1;
+            cooldown = 4;
+        }
+    }
+}

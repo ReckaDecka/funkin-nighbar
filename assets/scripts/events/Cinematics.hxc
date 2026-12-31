@@ -1,0 +1,82 @@
+import funkin.play.event.SongEvent;
+import funkin.play.PlayState;
+import flixel.FlxG;
+import flixel.FlxSprite;
+import flixel.util.FlxColor;
+import flixel.tweens.FlxTween;
+import Std;
+
+class Cinematics extends SongEvent {
+    
+    var upperBar:FlxSprite = null;
+    var lowerBar:FlxSprite = null;
+    var barHeight:Int = 120; 
+
+    public function new() {
+        super('Cinematics');
+    }
+
+    override function handleEvent(data:Dynamic) {
+        var game = PlayState.instance;
+        if (game == null) return;
+
+        var v1:String = '';
+        var v2:String = '';
+
+        if (data != null && data.value != null) {
+            if (data.value.value1 != null) v1 = Std.string(data.value.value1);
+            if (data.value.value2 != null) v2 = Std.string(data.value.value2);
+        }
+
+        // The black bars are drawn by CinematicModule on a camera that never zooms.
+        if (v1 == "1") {
+            
+            if (game.healthBar != null) FlxTween.tween(game.healthBar, {alpha: 0}, 0.25);
+            if (game.healthBarBG != null) FlxTween.tween(game.healthBarBG, {alpha: 0}, 0.25);
+            if (game.iconP1 != null) FlxTween.tween(game.iconP1, {alpha: 0}, 0.25);
+            if (game.iconP2 != null) FlxTween.tween(game.iconP2, {alpha: 0}, 0.25);
+            
+            if (game.scoreText != null) {
+                FlxTween.tween(game.scoreText, {alpha: 0}, 0.25, {
+                    onComplete: function(twn:FlxTween) {
+                        game.scoreText.visible = false;
+                    }
+                });
+            }
+        }
+
+        if (v2 == "2" || v1 == "2") {
+            
+            if (game.healthBar != null) FlxTween.tween(game.healthBar, {alpha: 1}, 0.25);
+            if (game.healthBarBG != null) FlxTween.tween(game.healthBarBG, {alpha: 1}, 0.25);
+            if (game.iconP1 != null) FlxTween.tween(game.iconP1, {alpha: 1}, 0.25);
+            if (game.iconP2 != null) FlxTween.tween(game.iconP2, {alpha: 1}, 0.25);
+            
+            if (game.scoreText != null) {
+                game.scoreText.visible = true;
+                FlxTween.tween(game.scoreText, {alpha: 1}, 0.25);
+            }
+        }
+    }
+
+    override function getEventSchema() {
+        return [
+            {
+                name: "value1",
+                title: "Start/End (1 = Start, 2 = End)",
+                defaultValue: "1",
+                type: "string"
+            },
+            {
+                name: "value2",
+                title: "End (2 = End)",
+                defaultValue: "",
+                type: "string"
+            }
+        ];
+    }
+
+    override function getTitle() {
+        return "Cinematics";
+    }
+}
