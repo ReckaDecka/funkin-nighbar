@@ -18508,6 +18508,12 @@ ManifestResources.init = function(config) {
 	} else {
 		ManifestResources.preloadLibraryNames.push("default");
 	}
+	library = lime_utils_Assets.getLibrary("shared");
+	if(library != null) {
+		ManifestResources.preloadLibraries.push(library);
+	} else {
+		ManifestResources.preloadLibraryNames.push("shared");
+	}
 };
 var lime_text_Font = function(name) {
 	if(name != null) {
