@@ -13,7 +13,54 @@
 	<link rel="shortcut icon" type="image/png" href="./favicon.png">
 	
 	
-	<script>(function(){const MAX=6;let active=0;const q=[];const s=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(...a){const r=()=>{active++;this.addEventListener("loadend",()=>{active--;if(q.length)q.shift()();},{once:true});s.apply(this,a);};if(active<MAX)r();else q.push(r);};})();</script><script type="text/javascript" src="./Funkin.js"></script>
+	<script>
+(function() {
+  const MAX = 16;
+  let active = 0;
+  const queue = [];
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+
+  XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+    this._url = url;
+    this._method = method;
+    this._openRest = rest;
+    this._retries = 0;
+    return origOpen.call(this, method, url, ...rest);
+  };
+
+  XMLHttpRequest.prototype.send = function(body) {
+    const xhr = this;
+    const attempt = () => {
+      active++;
+      const onDone = () => {
+        active--;
+        if (queue.length) queue.shift()();
+      };
+      const onFail = (e) => {
+        if (xhr._retries < 3 && xhr._url && !xhr._url.startsWith("data:")) {
+          xhr._retries++;
+          active--;
+          setTimeout(() => {
+            origOpen.call(xhr, xhr._method, xhr._url, ...xhr._openRest);
+            queue.unshift(attempt);
+            if (active < MAX) queue.shift()();
+          }, 400 * xhr._retries);
+        } else {
+          onDone();
+        }
+      };
+      xhr.addEventListener("load", onDone, { once: true });
+      xhr.addEventListener("error", onFail, { once: true });
+      xhr.addEventListener("timeout", onFail, { once: true });
+      origSend.call(xhr, body);
+    };
+    if (active < MAX) attempt();
+    else queue.push(attempt);
+  };
+})();
+</script>
+<script type="text/javascript" src="./Funkin.js"></script>
 	
 	<script>
 		window.addEventListener ("touchmove", function (event) { event.preventDefault (); }, { capture: false, passive: false });
