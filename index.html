@@ -15,59 +15,71 @@
 	
 	<script>
 (function() {
-  const MAX = 8;
+  const MAX = 6;
   let active = 0;
   const queue = [];
   const origOpen = XMLHttpRequest.prototype.open;
   const origSend = XMLHttpRequest.prototype.send;
+  const origAdd = XMLHttpRequest.prototype.addEventListener;
 
   XMLHttpRequest.prototype.open = function(method, url, ...rest) {
     this._url = url;
     this._method = method;
     this._openRest = rest;
     this._retries = 0;
+    this._loadListeners = [];
+    this._errorListeners = [];
     return origOpen.call(this, method, url, ...rest);
+  };
+
+  XMLHttpRequest.prototype.addEventListener = function(type, fn, opts) {
+    if (type === "load" && this._loadListeners) {
+      this._loadListeners.push(fn);
+      return;
+    }
+    if ((type === "error" || type === "timeout") && this._errorListeners) {
+      this._errorListeners.push(fn);
+      return;
+    }
+    return origAdd.call(this, type, fn, opts);
   };
 
   XMLHttpRequest.prototype.send = function(body) {
     const xhr = this;
     const attempt = () => {
       active++;
-      let finished = false;
       const finish = () => {
-        if (finished) return;
-        finished = true;
         active--;
         if (queue.length) queue.shift()();
       };
-      const retryOrFinish = (fn) => {
-        if (xhr._retries < 5 && xhr._url && !xhr._url.startsWith("data:")) {
+      const handleFail = (e) => {
+        if (xhr._retries < 8 && xhr._url && !xhr._url.startsWith("data:")) {
           xhr._retries++;
           active--;
           setTimeout(() => {
             origOpen.call(xhr, xhr._method, xhr._url, ...xhr._openRest);
             queue.unshift(attempt);
             if (active < MAX) queue.shift()();
-          }, 600 * xhr._retries);
+          }, 800 * xhr._retries);
         } else {
           finish();
-          if (fn) fn();
+          (xhr._errorListeners || []).forEach(fn => fn.call(xhr, e));
+          if (xhr.onerror) xhr.onerror.call(xhr, e);
         }
       };
 
-      const origOnLoad = xhr.onload;
-      const origOnError = xhr.onerror;
-      xhr.onload = function(e) {
+      origAdd.call(xhr, "load", function(e) {
         if (xhr.status === 0 || xhr.status >= 400) {
-          retryOrFinish(() => origOnLoad && origOnLoad.call(xhr, e));
+          handleFail(e);
         } else {
           finish();
-          if (origOnLoad) origOnLoad.call(xhr, e);
+          (xhr._loadListeners || []).forEach(fn => fn.call(xhr, e));
+          if (xhr.onload) xhr.onload.call(xhr, e);
         }
-      };
-      xhr.onerror = function(e) {
-        retryOrFinish(() => origOnError && origOnError.call(xhr, e));
-      };
+      }, { once: true });
+
+      origAdd.call(xhr, "error", handleFail, { once: true });
+      origAdd.call(xhr, "timeout", handleFail, { once: true });
       origSend.call(xhr, body);
     };
     if (active < MAX) attempt();
