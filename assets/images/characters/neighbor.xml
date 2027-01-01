@@ -1,19 +1,19 @@
 <?xml version='1.0' encoding='utf-8'?>
 <TextureAtlas imagePath="neighbor.png">
-<SubTexture name="idle0000" x="1942" y="929" width="815" height="745" frameX="0" frameY="0" frameWidth="795" frameHeight="725" />
-<SubTexture name="idle0001" x="1894" y="1758" width="815" height="745" frameX="0" frameY="0" frameWidth="795" frameHeight="725" />
-<SubTexture name="idle0002" x="1818" y="2587" width="815" height="745" frameX="0" frameY="0" frameWidth="795" frameHeight="725" />
-<SubTexture name="down0000" x="971" y="1758" width="923" height="823" frameX="0" frameY="0" frameWidth="903" frameHeight="803" />
-<SubTexture name="down0001" x="2769" y="0" width="923" height="823" frameX="0" frameY="0" frameWidth="903" frameHeight="803" />
-<SubTexture name="down0002" x="2769" y="823" width="923" height="823" frameX="0" frameY="0" frameWidth="903" frameHeight="803" />
-<SubTexture name="idle0003" x="2633" y="2587" width="815" height="745" frameX="0" frameY="0" frameWidth="795" frameHeight="725" />
-<SubTexture name="left0000" x="2769" y="1646" width="909" height="823" frameX="0" frameY="0" frameWidth="889" frameHeight="803" />
-<SubTexture name="left0001" x="0" y="2587" width="909" height="823" frameX="0" frameY="0" frameWidth="889" frameHeight="803" />
-<SubTexture name="left0002" x="909" y="2587" width="909" height="823" frameX="0" frameY="0" frameWidth="889" frameHeight="803" />
-<SubTexture name="up0000" x="0" y="0" width="923" height="929" frameX="0" frameY="0" frameWidth="903" frameHeight="909" />
-<SubTexture name="up0001" x="923" y="0" width="923" height="929" frameX="0" frameY="0" frameWidth="903" frameHeight="909" />
-<SubTexture name="right0000" x="0" y="929" width="971" height="829" frameX="0" frameY="0" frameWidth="951" frameHeight="809" />
-<SubTexture name="right0001" x="971" y="929" width="971" height="829" frameX="0" frameY="0" frameWidth="951" frameHeight="809" />
-<SubTexture name="right0002" x="0" y="1758" width="971" height="829" frameX="0" frameY="0" frameWidth="951" frameHeight="809" />
-<SubTexture name="up0002" x="1846" y="0" width="923" height="929" frameX="0" frameY="0" frameWidth="903" frameHeight="909" />
+<SubTexture name="idle0000" x="971" y="464" width="408" height="372" frameX="0" frameY="0" frameWidth="398" frameHeight="362" />
+<SubTexture name="idle0001" x="947" y="879" width="408" height="372" frameX="0" frameY="0" frameWidth="398" frameHeight="362" />
+<SubTexture name="idle0002" x="909" y="1294" width="408" height="372" frameX="0" frameY="0" frameWidth="398" frameHeight="362" />
+<SubTexture name="down0000" x="486" y="879" width="462" height="412" frameX="0" frameY="0" frameWidth="452" frameHeight="402" />
+<SubTexture name="down0001" x="1384" y="0" width="462" height="412" frameX="0" frameY="0" frameWidth="452" frameHeight="402" />
+<SubTexture name="down0002" x="1384" y="412" width="462" height="412" frameX="0" frameY="0" frameWidth="452" frameHeight="402" />
+<SubTexture name="idle0003" x="1316" y="1294" width="408" height="372" frameX="0" frameY="0" frameWidth="398" frameHeight="362" />
+<SubTexture name="left0000" x="1384" y="823" width="454" height="412" frameX="0" frameY="0" frameWidth="444" frameHeight="402" />
+<SubTexture name="left0001" x="0" y="1294" width="454" height="412" frameX="0" frameY="0" frameWidth="444" frameHeight="402" />
+<SubTexture name="left0002" x="454" y="1294" width="454" height="412" frameX="0" frameY="0" frameWidth="444" frameHeight="402" />
+<SubTexture name="up0000" x="0" y="0" width="462" height="464" frameX="0" frameY="0" frameWidth="452" frameHeight="454" />
+<SubTexture name="up0001" x="462" y="0" width="462" height="464" frameX="0" frameY="0" frameWidth="452" frameHeight="454" />
+<SubTexture name="right0000" x="0" y="464" width="486" height="414" frameX="0" frameY="0" frameWidth="476" frameHeight="404" />
+<SubTexture name="right0001" x="486" y="464" width="486" height="414" frameX="0" frameY="0" frameWidth="476" frameHeight="404" />
+<SubTexture name="right0002" x="0" y="879" width="486" height="414" frameX="0" frameY="0" frameWidth="476" frameHeight="404" />
+<SubTexture name="up0002" x="923" y="0" width="462" height="464" frameX="0" frameY="0" frameWidth="452" frameHeight="454" />
 </TextureAtlas>
